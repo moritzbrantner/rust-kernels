@@ -81,6 +81,27 @@ BK-tree search and single-word byte-oriented Myers distance.
 Tokenization, normalization, approximate-index policy and ranking remain outside
 these kernels.
 
+### Hashing and key derivation
+
+`hash-kernels` is a `no_std`, dependency-free, integer-only module for
+counter-based generation: every random decision is a pure function of a key,
+integer coordinates or a stable id, and a stream.
+
+- `pcg3d` / `pcg4d` (Jarzynski & Olano 2020), `lowbias32`, `splitmix64` and
+  `fmix64`, exactly as published; signed cells enter as two's-complement `u32`
+- `derive_key(parent, domain, label)`: a versioned (`rust-kernels.derive_key.v1`),
+  length-prefixed 64-bit seed tree, worldgen's `derive_seed` widened to 64 bits
+- `stream_key`, `cell_hash2` / `cell_hash3` (128 bits per cell, no period below
+  2^32 cells) and `cell_key2` / `cell_key3`; `unit_f32` / `unit_f64` from the top
+  24 / 53 bits, never 1.0
+
+`crates/hash-kernels/conformance/hash-v1.json` holds conformance vectors generated
+from the Rust reference (`HASH_KERNELS_UPDATE=1 cargo test -p hash-kernels --test
+conformance` regenerates them; the test fails while they are stale). WGSL,
+TypeScript and Python twins reproduce them bit for bit instead of depending on
+Rust at run time. The pcg hashes avalanche fully only over neighbouring inputs,
+so consumers take values from the top bits; see the crate documentation.
+
 ### Noise
 
 `noise-kernels` provides a deterministic seeded `Permutation` plus allocation-free
