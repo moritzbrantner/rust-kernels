@@ -126,19 +126,27 @@ reproduces the placement experiment of shader-lab#42.
 
 ### Noise
 
-`noise-kernels` provides a deterministic seeded `Permutation` plus allocation-free
-2D/3D Perlin, 2D/3D/4D Simplex and 2D/3D Worley (cellular) sampling. Worley
-derives one jittered feature point per lattice cell from the shared permutation
-(no global RNG) and returns exact `f1`/`f2` Euclidean distances, the offset to the
-nearest feature and a stable feature id; the search widens past the `3^N`
-neighbourhood only when a farther cell can still matter.
+`noise-kernels` provides allocation-free 2D/3D Perlin, 2D/3D/4D Simplex and 2D/3D
+Worley (cellular) sampling over a `NoiseLattice`: either the hash-keyed `Lattice`
+(`hash-kernels` cell hashes; no period below 2^32 cells, or an explicit integer
+period for tileable bakes; `Lattice::octave` keys) or the legacy seeded 256-entry
+`Permutation`, whose outputs are unchanged. `value2`/`value3` and
+`gradient2`/`gradient3` (fixed gradient sets, quintic fade, no transcendental
+functions) take a `Lattice` and have `f32` twins with the operation order of their
+WGSL twins (within 2e-6 of `f64`). Worley derives one jittered feature point per
+lattice cell (no global RNG) and returns exact `f1`/`f2` Euclidean distances, the
+offset to the nearest feature and a stable feature id; the search widens past the
+`3^N` neighbourhood only when a farther cell can still matter.
 
 Combinators take a caller-supplied `Sampler2`/`Sampler3` (any `Fn` closure) through
 generics, so base fields are monomorphised into the hot loops. `Fractal` validates
 an explicit octave/lacunarity/gain schedule once (zero octaves, more than 32,
 non-positive or non-finite lacunarity, negative or non-finite gain and overflowing
 schedules return `CombinatorError`) and provides normalised fBm, billow and
-feedback-free ridged sums in 2D/3D. `DomainWarp` displaces coordinates by
+feedback-free ridged sums in 2D/3D. `PerOctave(|octave, x, y| ...)` gives each
+octave its own field (for example its own `Lattice::octave` key) and
+`Fractal::with_rotation` rotates each octave further, so octaves stop correlating
+along the lattice axes. `DomainWarp` displaces coordinates by
 per-axis offset samplers with a validated amplitude, and `Curl` builds 2D
 (scalar-potential) and 3D (vector-potential) curl fields with an explicit central
 difference epsilon. Terrain composition and world-generation policy remain
