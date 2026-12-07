@@ -13,6 +13,7 @@ members = [
     "crates/similarity-kernels",
     "crates/spatial-kernels",
     "crates/statistics-kernels",
+    "crates/texture-statistics-kernels",
     "crates/web-demo",
 ]
 resolver = "2"
