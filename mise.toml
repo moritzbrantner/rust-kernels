@@ -5,12 +5,11 @@
 # reproducibility is required.
 #
 # Valgrind is not in the mise registry; install it from the system package manager
-# (`sudo apt-get install valgrind`). It is required by the Iai-Callgrind sentinels in
+# (`sudo apt-get install valgrind`). It is required by the Gungraun sentinels in
 # `scripts/benchmark-smoke.sh` and useful for `valgrind --tool=callgrind` investigations.
 [tools]
 jq = "latest"
 ripgrep = "latest"
 fd = "latest"
 gh = "latest"
-# Must equal the `iai-callgrind` dev-dependency version and the runner CI installs.
-"cargo:iai-callgrind-runner" = "0.16.1"
+# Install the version-coupled benchmark runner with scripts/benchmark-smoke.sh --install-runner.
