@@ -8,8 +8,8 @@ The machine-readable matrix is [`verification-matrix.json`](../verification-matr
 - property or metamorphic testing;
 - `cargo llvm-cov` coverage reporting;
 - mutation testing (`mutationPolicy`: every kernel is mutated by the advisory baseline, so every row is `partial` until survivors are triaged or a threshold exists);
-- deterministic performance/complexity invariants (Iai-Callgrind sentinels and Rust work/allocation gates);
-- benchmarks (`benchmark`: any `cargo bench` target, whether Divan, Criterion or Iai-Callgrind; wall-clock time is informational); and
+- deterministic performance/complexity invariants (Gungraun sentinels and Rust work/allocation gates);
+- benchmarks (`benchmark`: any `cargo bench` target, whether Divan, Criterion or Gungraun; wall-clock time is informational); and
 - runtime-profiler scenarios.
 
 Every row fills every column. States are `present`, `partial`, `missing`, `planned`, or `n/a`. `missing` and `partial` record a real gap and are preferred over an unsupported `present`. `planned` is not evidence: it identifies work that has not landed on `main`. `n/a` means the evidence form does not fit the kernel's contract, not that it is unbuilt; `n/a` and `planned` each require a row note `<column>: <reason>` of at least 20 characters.
