@@ -13,7 +13,7 @@
 
 use geometry_kernels::segment_hull::{BoxHullWork, PreparedBoxHull, PreparedSegmentHull};
 use geometry_kernels::triangle_mesh::{PreparedTriangleMesh3, TriangleMeshWork3};
-use iai_callgrind::{
+use gungraun::{
     Callgrind, EventKind, LibraryBenchmarkConfig, library_benchmark, library_benchmark_group, main,
 };
 use std::hint::black_box;
@@ -34,7 +34,7 @@ fn cave_case(tilted: bool) -> (PreparedTriangleMesh3, Vec<Vec3>, Axes) {
     (mesh, boxes, axes)
 }
 
-// Measured loops live outside the benchmark functions: Iai-Callgrind toggles
+// Measured loops live outside the benchmark functions: Gungraun toggles
 // collection on entering any function whose name contains the benchmark's
 // wrapper path, and a kernel instantiated with a closure defined inside the
 // benchmark carries that path, toggling collection back off inside the kernel
