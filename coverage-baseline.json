@@ -22,6 +22,10 @@
       "percent": 95.42,
       "lines": 1614
     },
+    "hash-kernels": {
+      "percent": 100.0,
+      "lines": 107
+    },
     "noise-kernels": {
       "percent": 97.62,
       "lines": 1220

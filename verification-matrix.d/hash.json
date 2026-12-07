@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "issue": 52,
+  "kernels": [
+    {
+      "id": "integer-hashes",
+      "crate": "hash-kernels",
+      "module": "crate::mix (pcg3d / pcg4d / lowbias32 / splitmix64 / fmix64)",
+      "sources": [
+        "crates/hash-kernels/src/mix.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "n/a",
+      "benchmark": "n/a",
+      "runtimeProfiler": "n/a",
+      "notes": [
+        "Golden values come from the published listings: pcg3d matches shader-lab#42's NumPy prototype (measured bit-identical on NVIDIA/Vulkan and lavapipe), SplitMix64 reproduces Vigna's reference sequence for seed 1234567, and an independent Python transcription agrees on every conformance vector.",
+        "Statistical smoke tests check avalanche (full for the finalisers; over neighbouring inputs and into the top byte for the pcg hashes) and bit uniformity over blocks of neighbouring cells.",
+        "deterministicPerformance: a handful of wrapping integer operations per call with no loops or allocation; there is no work count to ratchet.",
+        "benchmark: issue #249 asks for conformance and statistics, not timings; consumers benchmark the noise and placement kernels built on these hashes.",
+        "runtimeProfiler: constant-time integer finalisers with no runtime phases worth profiling."
+      ]
+    },
+    {
+      "id": "key-derivation",
+      "crate": "hash-kernels",
+      "module": "crate::key (derive_key / stream_key / cell_hash2 / cell_hash3 / cell_key2 / cell_key3 / unit_f32 / unit_f64)",
+      "sources": [
+        "crates/hash-kernels/src/key.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "n/a",
+      "benchmark": "n/a",
+      "runtimeProfiler": "n/a",
+      "notes": [
+        "conformance/hash-v1.json is generated from the Rust reference and compared byte for byte by the conformance test; WGSL, TypeScript and Python twins test against the same file.",
+        "Tests pin the versioned domain tag, length-prefix separation, the documented cell-hash composition, absence of repetition at power-of-two periods and exact unit-float mapping that never reaches 1.0.",
+        "deterministicPerformance: one FNV-1a pass over short byte fields or one or two pcg4d calls; no work count to ratchet.",
+        "benchmark: issue #249 asks for conformance and statistics, not timings; consumers benchmark the kernels built on these keys.",
+        "runtimeProfiler: constant-time key derivation with no runtime phases worth profiling."
+      ]
+    }
+  ]
+}
