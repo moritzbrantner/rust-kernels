@@ -21,6 +21,10 @@ edition = "2024"
 license = "MIT"
 repository = "https://github.com/moritzbrantner/rust-kernels"
 
+[workspace.dependencies]
+# The smoke runner is installed from this exact version by benchmark-smoke.sh.
+gungraun = "=0.20.1"
+
 [workspace.lints.clippy]
 # Production code must not panic through `unwrap`/`expect`; encode invariants
 # in types or control flow instead. Tests may use them (see `clippy.toml`).
