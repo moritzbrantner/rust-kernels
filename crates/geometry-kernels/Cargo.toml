@@ -11,7 +11,7 @@ spatial-kernels = { path = "../spatial-kernels" }
 [dev-dependencies]
 criterion = "=0.8.2"
 divan = "=0.1.21"
-iai-callgrind = "=0.16.1"
+gungraun.workspace = true
 
 [[bench]]
 name = "obb3_sat"

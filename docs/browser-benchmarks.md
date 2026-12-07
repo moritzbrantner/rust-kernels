@@ -4,7 +4,7 @@
 rust-kernels WebAssembly boundary (`crates/web-demo`) and through
 [pmndrs/math](https://github.com/pmndrs/math) in the same browser tab. It shows where the
 JavaScript library or the Rust/WASM kernels are faster for the same inputs. It is **comparative
-evidence only**: it is not a CI gate, it does not replace the Cargo-native Divan/Iai-Callgrind
+evidence only**: it is not a CI gate, it does not replace the Cargo-native Divan/Gungraun
 evidence in [the performance contract](performance.md), and pmndrs/math is not a correctness
 authority for any kernel.
 

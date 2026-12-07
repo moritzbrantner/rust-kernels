@@ -23,7 +23,7 @@
     "crates/texture-statistics-kernels/src/lib.rs"
   ],
   "mutationPolicy": "Every kernel's mutants are enumerated on each pull request and executed in full by the weekly advisory mutation-baseline workflow (cargo-mutants 27.1.0, .cargo/mutants.toml); see docs/mutation-testing.md. There is no score threshold or per-kernel triage of survivors yet, so every row records mutation as 'partial'.",
-  "benchmarkPolicy": "'benchmark' means a cargo bench target (Divan, Criterion or Iai-Callgrind) that exercises the kernel; wall-clock results are informational. Deterministic Iai-Callgrind and work/allocation gates are recorded under deterministicPerformance.",
+  "benchmarkPolicy": "'benchmark' means a cargo bench target (Divan, Criterion or Gungraun) that exercises the kernel; wall-clock results are informational. Deterministic Gungraun and work/allocation gates are recorded under deterministicPerformance.",
   "kernels": [
     {
       "id": "aabb-primitives",
@@ -445,9 +445,9 @@
       "notes": [
         "top_k_by: empty/short usize::MAX limits, unknown-length stable sort oracle and zero-limit nonconsumption; defined eight-result descending scans use at most 8n comparisons.",
         "Divan boundary_cases measures exact/unknown-length streams and ordinary 4096-candidate selection; empty input must allocate zero times.",
-        "benchmark: search-kernels search and boundary_cases (Divan) plus performance_smoke (Iai-Callgrind).",
+        "benchmark: search-kernels search and boundary_cases (Divan) plus performance_smoke (Gungraun).",
         "runtimeProfiler: profiles/runtime-profiler/search.json runs quickselect in examples/profile_search.rs (scripts/runtime-profile.sh search).",
-        "deterministicPerformance: Iai-Callgrind sentinels quickselect-middle-4096, top-k-40-of-4096 and ranked-top-k-40-of-4096 plus the top-k-empty-oversized-limit allocation gate (.performance/contract.json)."
+        "deterministicPerformance: Gungraun sentinels quickselect-middle-4096, top-k-40-of-4096 and ranked-top-k-40-of-4096 plus the top-k-empty-oversized-limit allocation gate (.performance/contract.json)."
       ]
     },
     {
@@ -465,9 +465,9 @@
       "benchmark": "present",
       "runtimeProfiler": "present",
       "notes": [
-        "benchmark: search-kernels search (Divan) and performance_smoke (Iai-Callgrind).",
+        "benchmark: search-kernels search (Divan) and performance_smoke (Gungraun).",
         "runtimeProfiler: profiles/runtime-profiler/search.json runs radix sort in examples/profile_search.rs (scripts/runtime-profile.sh search).",
-        "deterministicPerformance: Iai-Callgrind sentinel radix-sort-4096 in benches/performance_smoke.rs (.performance/contract.json)."
+        "deterministicPerformance: Gungraun sentinel radix-sort-4096 in benches/performance_smoke.rs (.performance/contract.json)."
       ]
     },
     {
@@ -486,8 +486,8 @@
       "runtimeProfiler": "missing",
       "notes": [
         "oracleDifferential: The probabilistic contract is better expressed as no false negatives; exact false-positive equality is not an oracle contract.",
-        "benchmark: search-kernels performance_smoke (Iai-Callgrind bloom insert).",
-        "deterministicPerformance: Iai-Callgrind sentinel bloom-insert-4096 in benches/performance_smoke.rs (.performance/contract.json)."
+        "benchmark: search-kernels performance_smoke (Gungraun bloom insert).",
+        "deterministicPerformance: Gungraun sentinel bloom-insert-4096 in benches/performance_smoke.rs (.performance/contract.json)."
       ]
     },
     {
@@ -585,7 +585,7 @@
         "Analytic face, edge, corner and diagonal-corner-distance cases use a cube built with QuickHull. A deterministic 400-segment box-distance comparison exercises the physics-engine consumer.",
         "A crossing/touching segment returns None so consumers retain a penetration-capable fallback. Translation invariance, deterministic work counters and AABB feature pruning have Cargo-native regression tests.",
         "The Greyhaven static-rock Rapier oracle checks capsule cast timing and work on the real 32-point authored asset; wall-clock measurements are advisory outside controlled runners.",
-        "benchmark: geometry-kernels segment_hull_box (Divan) and performance_smoke (Iai-Callgrind box/hull contacts); the consumer's end-to-end oracle and deterministic feature-work counters remain the representative performance evidence."
+        "benchmark: geometry-kernels segment_hull_box (Divan) and performance_smoke (Gungraun box/hull contacts); the consumer's end-to-end oracle and deterministic feature-work counters remain the representative performance evidence."
       ]
     },
     {

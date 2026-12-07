@@ -102,8 +102,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes valgrind
-      - name: Install Iai-Callgrind runner
-        run: cargo install iai-callgrind-runner --version 0.16.1 --locked
+      - name: Install matching Gungraun runner
+        run: bash scripts/benchmark-smoke.sh --install-runner
       - name: Run deterministic performance smoke
         env:
           PERF_BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || '' }}
