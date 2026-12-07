@@ -7,10 +7,15 @@
 //! `[-1, 1]`, billow in `[-1, 1]` and ridged in `[0, 1]`. Frequencies and
 //! amplitudes advance by repeated multiplication, exactly the schedule that
 //! [`Fractal::new`] validated. The caller scales coordinates for a base
-//! frequency and owns per-octave decorrelation (for example a different
-//! permutation or offset per octave inside its sampler).
+//! frequency.
+//!
+//! Per-octave decorrelation: a plain [`crate::Sampler2`] samples the same field
+//! at every octave, so octaves correlate along the lattice axes. Wrap a field
+//! in [`crate::PerOctave`] to receive the octave index and give each octave its own
+//! key (for example `PerOctave(|o, x, y| gradient2(&lattice.octave(o), x, y))`),
+//! and/or set [`Fractal::with_rotation`] so octave `i` samples `R^i p`.
 
-use crate::{CombinatorError, Sampler2, Sampler3};
+use crate::{CombinatorError, OctaveSampler2, OctaveSampler3};
 
 /// Validated fractal octave schedule.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,6 +24,7 @@ pub struct Fractal {
     lacunarity: f64,
     gain: f64,
     normalization: f64,
+    rotation: Option<[f64; 2]>,
 }
 
 impl Fractal {
@@ -73,7 +79,28 @@ impl Fractal {
             lacunarity,
             gain,
             normalization: 1.0 / amplitude_sum,
+            rotation: None,
         })
+    }
+
+    /// Rotates each octave's coordinates by `radians` more than the previous
+    /// one's (about the z axis in 3D), so lattice-aligned features of
+    /// consecutive octaves do not line up.
+    ///
+    /// # Errors
+    /// [`CombinatorError::InvalidRotation`] unless `radians` is finite.
+    pub fn with_rotation(mut self, radians: f64) -> Result<Self, CombinatorError> {
+        if !radians.is_finite() {
+            return Err(CombinatorError::InvalidRotation);
+        }
+        self.rotation = Some([radians.cos(), radians.sin()]);
+        Ok(self)
+    }
+
+    /// Cosine and sine of the per-octave rotation, if any.
+    #[must_use]
+    pub const fn rotation(&self) -> Option<[f64; 2]> {
+        self.rotation
     }
 
     /// Number of octaves.
@@ -104,7 +131,7 @@ impl Fractal {
     ///
     /// Coordinates must be finite.
     #[must_use]
-    pub fn fbm2<S: Sampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
+    pub fn fbm2<S: OctaveSampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
         assert_finite2(x, y);
         self.accumulate2(sampler, x, y, |signal| signal)
     }
@@ -113,7 +140,7 @@ impl Fractal {
     ///
     /// Coordinates must be finite.
     #[must_use]
-    pub fn fbm3<S: Sampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
+    pub fn fbm3<S: OctaveSampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
         assert_finite3(x, y, z);
         self.accumulate3(sampler, x, y, z, |signal| signal)
     }
@@ -122,7 +149,7 @@ impl Fractal {
     ///
     /// Coordinates must be finite.
     #[must_use]
-    pub fn billow2<S: Sampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
+    pub fn billow2<S: OctaveSampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
         assert_finite2(x, y);
         self.accumulate2(sampler, x, y, billow)
     }
@@ -131,7 +158,7 @@ impl Fractal {
     ///
     /// Coordinates must be finite.
     #[must_use]
-    pub fn billow3<S: Sampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
+    pub fn billow3<S: OctaveSampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
         assert_finite3(x, y, z);
         self.accumulate3(sampler, x, y, z, billow)
     }
@@ -141,7 +168,7 @@ impl Fractal {
     /// This is the feedback-free ridged form; octaves are not weighted by the
     /// previous octave's signal. Coordinates must be finite.
     #[must_use]
-    pub fn ridged2<S: Sampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
+    pub fn ridged2<S: OctaveSampler2>(&self, sampler: &S, x: f64, y: f64) -> f64 {
         assert_finite2(x, y);
         self.accumulate2(sampler, x, y, ridge)
     }
@@ -150,13 +177,13 @@ impl Fractal {
     ///
     /// See [`Self::ridged2`]. Coordinates must be finite.
     #[must_use]
-    pub fn ridged3<S: Sampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
+    pub fn ridged3<S: OctaveSampler3>(&self, sampler: &S, x: f64, y: f64, z: f64) -> f64 {
         assert_finite3(x, y, z);
         self.accumulate3(sampler, x, y, z, ridge)
     }
 
     #[inline(always)]
-    fn accumulate2<S: Sampler2>(
+    fn accumulate2<S: OctaveSampler2>(
         &self,
         sampler: &S,
         x: f64,
@@ -166,16 +193,20 @@ impl Fractal {
         let mut frequency = 1.0;
         let mut amplitude = 1.0;
         let mut sum = 0.0;
-        for _ in 0..self.octaves {
-            sum += amplitude * shape(sampler.sample2(x * frequency, y * frequency));
+        let (mut x, mut y) = (x, y);
+        for octave in 0..self.octaves {
+            sum += amplitude * shape(sampler.sample_octave2(octave, x * frequency, y * frequency));
             frequency *= self.lacunarity;
             amplitude *= self.gain;
+            if let Some([cos, sin]) = self.rotation {
+                (x, y) = (cos * x - sin * y, sin * x + cos * y);
+            }
         }
         sum * self.normalization
     }
 
     #[inline(always)]
-    fn accumulate3<S: Sampler3>(
+    fn accumulate3<S: OctaveSampler3>(
         &self,
         sampler: &S,
         x: f64,
@@ -186,10 +217,20 @@ impl Fractal {
         let mut frequency = 1.0;
         let mut amplitude = 1.0;
         let mut sum = 0.0;
-        for _ in 0..self.octaves {
-            sum += amplitude * shape(sampler.sample3(x * frequency, y * frequency, z * frequency));
+        let (mut x, mut y) = (x, y);
+        for octave in 0..self.octaves {
+            sum += amplitude
+                * shape(sampler.sample_octave3(
+                    octave,
+                    x * frequency,
+                    y * frequency,
+                    z * frequency,
+                ));
             frequency *= self.lacunarity;
             amplitude *= self.gain;
+            if let Some([cos, sin]) = self.rotation {
+                (x, y) = (cos * x - sin * y, sin * x + cos * y);
+            }
         }
         sum * self.normalization
     }

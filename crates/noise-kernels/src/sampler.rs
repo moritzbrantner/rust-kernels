@@ -59,6 +59,10 @@ pub enum CombinatorError {
     InvalidWarpAmplitude,
     /// Curl finite-difference epsilon must be finite and strictly positive.
     InvalidCurlEpsilon,
+    /// A lattice period must be at least one cell.
+    InvalidPeriod,
+    /// A fractal rotation angle must be finite.
+    InvalidRotation,
 }
 
 impl fmt::Display for CombinatorError {
@@ -83,8 +87,59 @@ impl fmt::Display for CombinatorError {
             Self::InvalidCurlEpsilon => {
                 formatter.write_str("curl epsilon must be finite and positive")
             }
+            Self::InvalidPeriod => formatter.write_str("lattice period must be at least 1"),
+            Self::InvalidRotation => formatter.write_str("fractal rotation angle must be finite"),
         }
     }
 }
 
 impl std::error::Error for CombinatorError {}
+
+/// A two-dimensional field that may differ per fractal octave.
+///
+/// Every [`Sampler2`] is one (it ignores the octave); [`PerOctave`] adapts a
+/// `Fn(octave, x, y)` closure.
+pub trait OctaveSampler2 {
+    /// Samples octave `octave`'s field at `(x, y)`.
+    fn sample_octave2(&self, octave: u32, x: f64, y: f64) -> f64;
+}
+
+/// A three-dimensional field that may differ per fractal octave.
+pub trait OctaveSampler3 {
+    /// Samples octave `octave`'s field at `(x, y, z)`.
+    fn sample_octave3(&self, octave: u32, x: f64, y: f64, z: f64) -> f64;
+}
+
+impl<S: Sampler2> OctaveSampler2 for S {
+    #[inline(always)]
+    fn sample_octave2(&self, _octave: u32, x: f64, y: f64) -> f64 {
+        self.sample2(x, y)
+    }
+}
+
+impl<S: Sampler3> OctaveSampler3 for S {
+    #[inline(always)]
+    fn sample_octave3(&self, _octave: u32, x: f64, y: f64, z: f64) -> f64 {
+        self.sample3(x, y, z)
+    }
+}
+
+/// Adapts a closure taking the octave index first, so each octave can use
+/// its own key: `PerOctave(|octave, x, y| ...)` or
+/// `PerOctave(|octave, x, y, z| ...)`.
+#[derive(Clone, Copy, Debug)]
+pub struct PerOctave<F>(pub F);
+
+impl<F: Fn(u32, f64, f64) -> f64> OctaveSampler2 for PerOctave<F> {
+    #[inline(always)]
+    fn sample_octave2(&self, octave: u32, x: f64, y: f64) -> f64 {
+        (self.0)(octave, x, y)
+    }
+}
+
+impl<F: Fn(u32, f64, f64, f64) -> f64> OctaveSampler3 for PerOctave<F> {
+    #[inline(always)]
+    fn sample_octave3(&self, octave: u32, x: f64, y: f64, z: f64) -> f64 {
+        (self.0)(octave, x, y, z)
+    }
+}
