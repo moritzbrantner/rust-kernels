@@ -4,7 +4,7 @@
     reason = "benchmarks are not production code; a panic is the intended failure report"
 )]
 
-use iai_callgrind::{
+use gungraun::{
     Callgrind, EventKind, LibraryBenchmarkConfig, library_benchmark, library_benchmark_group, main,
 };
 use search_kernels::{BloomFilter, quickselect, radix_sort_u32, top_k_by, top_k_smallest};
