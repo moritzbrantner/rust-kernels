@@ -12,7 +12,7 @@ The contract intentionally records only evidence that can be interpreted determi
 
 - Correctness remains owned by tests and property/reference-model checks.
 - New developer-facing Rust microbenchmarks use Divan. Existing Criterion suites remain valid and are not migrated solely for uniformity.
-- A deliberately small Iai-Callgrind suite provides deterministic PR regression evidence through the `benchmark:smoke` capability.
+- A deliberately small Gungraun suite provides deterministic PR regression evidence through the `benchmark:smoke` capability.
 - Runtime-profiler scenarios remain broader runtime evidence and are not replaced by the microbenchmark layer.
 - Raw wall-clock timing from ordinary shared CI runners is informational only.
 
@@ -43,6 +43,7 @@ A deterministic unit-level work check complements the timing benchmark by counti
 Run the bounded Callgrind sentinel with:
 
 ```sh
+bash scripts/benchmark-smoke.sh --install-runner
 bash scripts/benchmark-smoke.sh
 ```
 
@@ -52,11 +53,11 @@ For a pull-request comparison, provide the base commit:
 PERF_BASE_SHA=<base-commit> bash scripts/benchmark-smoke.sh
 ```
 
-When the base commit already contains the smoke benchmark, the script records that revision as an Iai-Callgrind baseline and compares the candidate against it. A regression greater than 5% in Callgrind instruction reads fails the benchmark. When no compatible base benchmark exists, the run seeds the contract instead of inventing a historical comparison.
+When the base commit contains the smoke benchmark and pins the same Gungraun version, the script records that revision as an Gungraun baseline and compares the candidate against it. A regression greater than 5% in Callgrind instruction reads fails the benchmark. When no compatible base benchmark exists (including a framework migration or version change), the run explicitly records the incompatibility and seeds the contract instead of inventing a historical comparison. Review framework upgrades separately from kernel changes; the next compatible PR restores the relative comparison.
 
-The script writes the candidate/base logs and an environment fingerprint to `.artifacts/performance-smoke/`. The fingerprint records the revisions, Rust/Cargo versions, `RUSTFLAGS`, Valgrind/Iai-Callgrind runner versions, and host architecture so incompatible evidence is not treated as directly comparable.
+The script writes the candidate/base logs and an environment fingerprint to `.artifacts/performance-smoke/`. The fingerprint records the revisions, Rust/Cargo versions, `RUSTFLAGS`, Valgrind/Gungraun runner versions, and host architecture so incompatible evidence is not treated as directly comparable.
 
-The GitHub Actions smoke job uses `ubuntu-24.04`, Iai-Callgrind 0.16.1, and the distribution Valgrind package. Compiler/toolchain changes remain visible in the fingerprint and should be treated as an environment change when interpreting a baseline shift.
+The GitHub Actions smoke job uses `ubuntu-26.04`, the exact Gungraun version declared in the workspace `Cargo.toml`, and the distribution Valgrind package. Compiler/toolchain changes remain visible in the fingerprint and should be treated as an environment change when interpreting a baseline shift.
 
 ## Numerical audit and allocation evidence
 
@@ -111,4 +112,4 @@ these kernels have constant per-query algorithmic complexity.
 
 ## Cross-runtime browser comparison
 
-[The browser comparison](browser-benchmarks.md) times rust-kernels through its WebAssembly boundary against pmndrs/math (npm `math`, pinned, development-only) on equivalent named workloads. Its wall-clock results are comparative evidence only and never a CI gate; Rust-internal regressions stay with the Divan and Iai-Callgrind evidence above.
+[The browser comparison](browser-benchmarks.md) times rust-kernels through its WebAssembly boundary against pmndrs/math (npm `math`, pinned, development-only) on equivalent named workloads. Its wall-clock results are comparative evidence only and never a CI gate; Rust-internal regressions stay with the Divan and Gungraun evidence above.
