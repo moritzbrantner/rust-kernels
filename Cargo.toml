@@ -8,6 +8,7 @@ members = [
     "crates/hash-kernels",
     "crates/noise-kernels",
     "crates/octree-kernels",
+    "crates/point-process-kernels",
     "crates/search-kernels",
     "crates/similarity-kernels",
     "crates/spatial-kernels",

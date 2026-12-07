@@ -17,6 +17,7 @@
     "crates/graph-kernels/src/lib.rs",
     "crates/hash-kernels/src/lib.rs",
     "crates/noise-kernels/src/lib.rs",
+    "crates/point-process-kernels/src/lib.rs",
     "crates/search-kernels/src/lib.rs",
     "crates/statistics-kernels/src/lib.rs"
   ],
