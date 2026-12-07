@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "issue": 52,
+  "kernels": [
+    {
+      "id": "texture-repetition-statistics",
+      "crate": "texture-statistics-kernels",
+      "module": "crate::acf_peak / autocorrelation / correlation_length / spectral_spike_share / welch_radial_psd / psd_log_distance / hf_energy_ratio / patch_max_ncc / histogram_w1 / contrast_ratio / seam_ratio",
+      "sources": [
+        "crates/texture-statistics-kernels/src/fft.rs",
+        "crates/texture-statistics-kernels/src/image.rs",
+        "crates/texture-statistics-kernels/src/metrics.rs",
+        "crates/texture-statistics-kernels/src/ncc.rs",
+        "crates/texture-statistics-kernels/src/spectrum.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "missing",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "Every metric reproduces shader-lab#42's pcg_lab.py within 1e-3 on fixtures both sides build bit for bit from pcg3d hashes (a tiled, a stochastic and a macro-tinted image), including NCC with the prototype's NumPy probe positions and lattice exclusion.",
+        "Analytic fixtures: a periodic image peaks at 1 on a lattice lag with a spike share near 1, white noise stays near 0, a shifted copy is found with NCC 1, identical images give neutral identity metrics, and stripes raise the seam ratio.",
+        "benchmark: Divan bench on 1024 x 1024 images for every metric family."
+      ]
+    }
+  ]
+}

@@ -27,12 +27,16 @@
       "lines": 107
     },
     "noise-kernels": {
-      "percent": 97.62,
-      "lines": 1220
+      "percent": 97.85,
+      "lines": 1583
     },
     "octree-kernels": {
       "percent": 97.21,
       "lines": 394
+    },
+    "point-process-kernels": {
+      "percent": 99.55,
+      "lines": 665
     },
     "rust-kernels-web-demo": {
       "percent": 99.11,
@@ -53,6 +57,10 @@
     "statistics-kernels": {
       "percent": 95.85,
       "lines": 193
+    },
+    "texture-statistics-kernels": {
+      "percent": 99.28,
+      "lines": 416
     }
   }
 }

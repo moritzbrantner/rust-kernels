@@ -1,4 +1,4 @@
-use crate::Permutation;
+use crate::NoiseLattice;
 
 const GRADIENTS_3D: [[f64; 3]; 12] = [
     [1.0, 1.0, 0.0],
@@ -17,28 +17,25 @@ const GRADIENTS_3D: [[f64; 3]; 12] = [
 
 /// Samples deterministic two-dimensional gradient Perlin noise.
 ///
-/// Coordinates must be finite. The field repeats every 256 lattice cells on
-/// each axis because the shared permutation table has 256 entries.
+/// Coordinates must be finite. With a [`crate::Permutation`] the field repeats
+/// every 256 lattice cells on each axis; with a [`crate::Lattice`] only at its
+/// explicit period (or after 2^32 cells).
 #[must_use]
-pub fn perlin2(permutation: &Permutation, x: f64, y: f64) -> f64 {
+pub fn perlin2<L: NoiseLattice>(lattice: &L, x: f64, y: f64) -> f64 {
     assert!(
         x.is_finite() && y.is_finite(),
         "Perlin coordinates must be finite"
     );
 
-    let (cell_x, local_x) = lattice_coordinate(x);
-    let (cell_y, local_y) = lattice_coordinate(y);
+    let (cell_x, local_x) = lattice_coordinate(lattice, x);
+    let (cell_y, local_y) = lattice_coordinate(lattice, y);
     let local_x1 = local_x - 1.0;
     let local_y1 = local_y - 1.0;
 
-    let n00 = dot2(permutation.hash2(cell_x, cell_y), local_x, local_y);
-    let n10 = dot2(permutation.hash2(cell_x + 1, cell_y), local_x1, local_y);
-    let n01 = dot2(permutation.hash2(cell_x, cell_y + 1), local_x, local_y1);
-    let n11 = dot2(
-        permutation.hash2(cell_x + 1, cell_y + 1),
-        local_x1,
-        local_y1,
-    );
+    let n00 = dot2(lattice.corner2(cell_x, cell_y), local_x, local_y);
+    let n10 = dot2(lattice.corner2(cell_x + 1, cell_y), local_x1, local_y);
+    let n01 = dot2(lattice.corner2(cell_x, cell_y + 1), local_x, local_y1);
+    let n11 = dot2(lattice.corner2(cell_x + 1, cell_y + 1), local_x1, local_y1);
 
     let u = fade(local_x);
     let v = fade(local_y);
@@ -47,66 +44,67 @@ pub fn perlin2(permutation: &Permutation, x: f64, y: f64) -> f64 {
 
 /// Samples deterministic three-dimensional gradient Perlin noise.
 ///
-/// Coordinates must be finite. The field repeats every 256 lattice cells on
-/// each axis because the shared permutation table has 256 entries.
+/// Coordinates must be finite. With a [`crate::Permutation`] the field repeats
+/// every 256 lattice cells on each axis; with a [`crate::Lattice`] only at its
+/// explicit period (or after 2^32 cells).
 #[must_use]
-pub fn perlin3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
+pub fn perlin3<L: NoiseLattice>(lattice: &L, x: f64, y: f64, z: f64) -> f64 {
     assert!(
         x.is_finite() && y.is_finite() && z.is_finite(),
         "Perlin coordinates must be finite"
     );
 
-    let (cell_x, local_x) = lattice_coordinate(x);
-    let (cell_y, local_y) = lattice_coordinate(y);
-    let (cell_z, local_z) = lattice_coordinate(z);
+    let (cell_x, local_x) = lattice_coordinate(lattice, x);
+    let (cell_y, local_y) = lattice_coordinate(lattice, y);
+    let (cell_z, local_z) = lattice_coordinate(lattice, z);
     let local_x1 = local_x - 1.0;
     let local_y1 = local_y - 1.0;
     let local_z1 = local_z - 1.0;
 
     let n000 = dot3(
-        permutation.hash3(cell_x, cell_y, cell_z),
+        lattice.corner3(cell_x, cell_y, cell_z),
         local_x,
         local_y,
         local_z,
     );
     let n100 = dot3(
-        permutation.hash3(cell_x + 1, cell_y, cell_z),
+        lattice.corner3(cell_x + 1, cell_y, cell_z),
         local_x1,
         local_y,
         local_z,
     );
     let n010 = dot3(
-        permutation.hash3(cell_x, cell_y + 1, cell_z),
+        lattice.corner3(cell_x, cell_y + 1, cell_z),
         local_x,
         local_y1,
         local_z,
     );
     let n110 = dot3(
-        permutation.hash3(cell_x + 1, cell_y + 1, cell_z),
+        lattice.corner3(cell_x + 1, cell_y + 1, cell_z),
         local_x1,
         local_y1,
         local_z,
     );
     let n001 = dot3(
-        permutation.hash3(cell_x, cell_y, cell_z + 1),
+        lattice.corner3(cell_x, cell_y, cell_z + 1),
         local_x,
         local_y,
         local_z1,
     );
     let n101 = dot3(
-        permutation.hash3(cell_x + 1, cell_y, cell_z + 1),
+        lattice.corner3(cell_x + 1, cell_y, cell_z + 1),
         local_x1,
         local_y,
         local_z1,
     );
     let n011 = dot3(
-        permutation.hash3(cell_x, cell_y + 1, cell_z + 1),
+        lattice.corner3(cell_x, cell_y + 1, cell_z + 1),
         local_x,
         local_y1,
         local_z1,
     );
     let n111 = dot3(
-        permutation.hash3(cell_x + 1, cell_y + 1, cell_z + 1),
+        lattice.corner3(cell_x + 1, cell_y + 1, cell_z + 1),
         local_x1,
         local_y1,
         local_z1,
@@ -122,9 +120,9 @@ pub fn perlin3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
 }
 
 #[inline]
-fn lattice_coordinate(value: f64) -> (usize, f64) {
+fn lattice_coordinate<L: NoiseLattice>(lattice: &L, value: f64) -> (i64, f64) {
     let floor = value.floor();
-    (floor.rem_euclid(256.0) as usize, value - floor)
+    (lattice.cell(floor), value - floor)
 }
 
 #[inline]

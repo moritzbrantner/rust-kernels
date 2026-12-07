@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "issue": 52,
+  "kernels": [
+    {
+      "id": "point-processes",
+      "crate": "point-process-kernels",
+      "module": "crate::process / crate::cluster (jittered_grid / matern_ii / priority_dart_throwing / thomas / matern_cluster / lod_subset)",
+      "sources": [
+        "crates/point-process-kernels/src/cluster.rs",
+        "crates/point-process-kernels/src/index.rs",
+        "crates/point-process-kernels/src/process.rs",
+        "crates/point-process-kernels/src/window.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "missing",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "Reference tests reproduce shader-lab#42's placement experiment (64 m, 1 m spacing): exact point counts, density against the report's Bridson reference, and nearest-neighbour and periodogram statistics that the prototype's own exp_scatter.py computes for the same point sets to 1e-9.",
+        "Metamorphic tests: windows tiled in shuffled order at four chunk sizes and two origins reproduce the whole set bit for bit for every process; no spacing violations across seams; LOD subsets are nested and window-independent; density thins and masks.",
+        "benchmark: Divan placement bench (16 m and 64 m squares) for every process."
+      ]
+    },
+    {
+      "id": "point-pattern-statistics",
+      "crate": "point-process-kernels",
+      "module": "crate::stats (nearest_neighbour_* / close_pairs / pair_correlation / ripley_l / lattice_peak)",
+      "sources": [
+        "crates/point-process-kernels/src/stats.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "missing",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "Nearest-neighbour summaries and the periodogram peak agree with the prototype's exp_scatter.py on identical point sets; analytic fixtures cover lattices (exact NN distances, periodogram peak n) and Poisson patterns (g = 1 and L(r) = r with translation edge correction).",
+        "benchmark: Divan placement bench covers nearest neighbours, g(r) and the periodogram at two resolutions."
+      ]
+    }
+  ]
+}

@@ -8,10 +8,12 @@ members = [
     "crates/hash-kernels",
     "crates/noise-kernels",
     "crates/octree-kernels",
+    "crates/point-process-kernels",
     "crates/search-kernels",
     "crates/similarity-kernels",
     "crates/spatial-kernels",
     "crates/statistics-kernels",
+    "crates/texture-statistics-kernels",
     "crates/web-demo",
 ]
 resolver = "2"
