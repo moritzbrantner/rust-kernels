@@ -102,6 +102,28 @@ TypeScript and Python twins reproduce them bit for bit instead of depending on
 Rust at run time. The pcg hashes avalanche fully only over neighbouring inputs,
 so consumers take values from the top bits; see the crate documentation.
 
+### Point processes
+
+`point-process-kernels` places 2D points as pure functions of `(key, window)`
+over `hash-kernels` cell hashes, so half-open windows that tile a region return
+exactly the whole region's set, in any order and at any chunk size:
+
+- `jittered_grid`, `matern_ii` (hard-core thinning), `priority_dart_throwing`
+  (bounded-rounds greedy maximal independent set by hashed priority: about 93 %
+  of sequential Bridson density with no seam violations; each call evaluates the
+  exact `2 * rounds * radius` halo) and the `thomas` / `matern_cluster`
+  processes with optional hard-core thinning
+- stable `PointId`s (`cell`, `k`), hashed ranks for nested `lod_subset`s, and a
+  position density callback for slope, masks and ecological rules
+- statistics: nearest-neighbour summaries, close pairs, pair correlation g(r)
+  and Ripley's L with translation edge correction, and the periodogram lattice
+  peak
+
+Discrete decisions use integer hashes and correctly rounded arithmetic only, so
+point sets are bitwise identical on every platform.
+`cargo run --release -p point-process-kernels --example placement_report`
+reproduces the placement experiment of shader-lab#42.
+
 ### Noise
 
 `noise-kernels` provides a deterministic seeded `Permutation` plus allocation-free

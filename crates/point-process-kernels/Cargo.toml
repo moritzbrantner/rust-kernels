@@ -1,0 +1,19 @@
+[package]
+name = "point-process-kernels"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Order-independent 2D point processes and point-pattern statistics over counter-based hashes"
+
+[dependencies]
+hash-kernels = { path = "../hash-kernels" }
+
+[dev-dependencies]
+divan = "=0.1.21"
+
+[[bench]]
+name = "placement"
+harness = false
+
+[lints]
+workspace = true

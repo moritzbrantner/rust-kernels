@@ -34,6 +34,10 @@
       "percent": 97.21,
       "lines": 394
     },
+    "point-process-kernels": {
+      "percent": 99.55,
+      "lines": 665
+    },
     "rust-kernels-web-demo": {
       "percent": 99.11,
       "lines": 564
