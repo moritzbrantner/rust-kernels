@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "issue": 52,
+  "kernels": [
+    {
+      "id": "noise-hash-lattice",
+      "crate": "noise-kernels",
+      "module": "crate::Lattice / NoiseLattice / value2 / value3 / gradient2 / gradient3 and their f32 twins",
+      "sources": [
+        "crates/noise-kernels/src/lattice.rs",
+        "crates/noise-kernels/src/lattice_noise.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "missing",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "Lattice hashes equal hash-kernels cell_hash2/cell_hash3 on the documented noise stream; hashed Worley matches a brute-force 7x7 feature oracle (f1, f2, nearest offset and id).",
+        "Metamorphic tests: no correlation at a 256-cell lag for every hashed field (the permutation table correlates exactly), bitwise reproduction under explicit periods 5 and 64, decorrelated per-octave keys, per-octave rotation, f32 twins within 2e-6 of f64, bounded ranges and zero gradient noise on lattice points. The permutation-table goldens and references are unchanged.",
+        "benchmark: Divan lattice bench compares permutation and hashed Perlin, hashed simplex and Worley, value and gradient noise in f64 and f32, and 6-octave fBm with and without per-octave keys."
+      ]
+    }
+  ]
+}

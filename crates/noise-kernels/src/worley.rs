@@ -14,7 +14,7 @@
 //! than the usual "nearest 3^N cells" approximation. Sampling uses only fixed
 //! size stack state and performs no allocation.
 
-use crate::Permutation;
+use crate::{NoiseLattice, Permutation};
 
 const LATTICE_PERIOD: f64 = 256.0;
 const POSITION_BITS: u32 = 21;
@@ -53,12 +53,12 @@ pub type WorleySample3 = WorleySample<3>;
 /// Coordinates must be finite. The field repeats every 256 lattice cells on
 /// each axis because feature points are derived from the shared permutation.
 #[must_use]
-pub fn worley2(permutation: &Permutation, x: f64, y: f64) -> WorleySample2 {
+pub fn worley2<L: NoiseLattice>(lattice: &L, x: f64, y: f64) -> WorleySample2 {
     assert!(
         x.is_finite() && y.is_finite(),
         "Worley coordinates must be finite"
     );
-    sample(permutation, [x, y], first_pass2)
+    lattice.worley2_sample([x, y])
 }
 
 /// Samples deterministic three-dimensional Worley noise.
@@ -66,12 +66,12 @@ pub fn worley2(permutation: &Permutation, x: f64, y: f64) -> WorleySample2 {
 /// Coordinates must be finite. The field repeats every 256 lattice cells on
 /// each axis because feature points are derived from the shared permutation.
 #[must_use]
-pub fn worley3(permutation: &Permutation, x: f64, y: f64, z: f64) -> WorleySample3 {
+pub fn worley3<L: NoiseLattice>(lattice: &L, x: f64, y: f64, z: f64) -> WorleySample3 {
     assert!(
         x.is_finite() && y.is_finite() && z.is_finite(),
         "Worley coordinates must be finite"
     );
-    sample(permutation, [x, y, z], first_pass3)
+    lattice.worley3_sample([x, y, z])
 }
 
 /// Returns the feature point of the 2D lattice cell `(cell_x, cell_y)`.
@@ -81,26 +81,48 @@ pub fn worley3(permutation: &Permutation, x: f64, y: f64, z: f64) -> WorleySampl
 /// [`WorleySample::feature_id`]. Intended for reproducibility, visualisation
 /// and oracles.
 #[must_use]
-pub fn worley2_feature(permutation: &Permutation, cell_x: i64, cell_y: i64) -> ([f64; 2], u64) {
-    absolute_feature(permutation, [cell_x, cell_y])
+pub fn worley2_feature<L: NoiseLattice>(lattice: &L, cell_x: i64, cell_y: i64) -> ([f64; 2], u64) {
+    lattice.feature2([cell_x, cell_y])
 }
 
 /// Returns the feature point of the 3D lattice cell `(cell_x, cell_y, cell_z)`.
 ///
 /// See [`worley2_feature`].
 #[must_use]
-pub fn worley3_feature(
-    permutation: &Permutation,
+pub fn worley3_feature<L: NoiseLattice>(
+    lattice: &L,
     cell_x: i64,
     cell_y: i64,
     cell_z: i64,
 ) -> ([f64; 3], u64) {
-    absolute_feature(permutation, [cell_x, cell_y, cell_z])
+    lattice.feature3([cell_x, cell_y, cell_z])
 }
 
-fn absolute_feature<const N: usize>(permutation: &Permutation, cell: [i64; N]) -> ([f64; N], u64) {
+/// The [`Permutation`] path of [`worley2`].
+pub(crate) fn table_sample2(permutation: &Permutation, coordinates: [f64; 2]) -> WorleySample2 {
+    sample(permutation, coordinates, first_pass2)
+}
+
+/// The [`Permutation`] path of [`worley3`].
+pub(crate) fn table_sample3(permutation: &Permutation, coordinates: [f64; 3]) -> WorleySample3 {
+    sample(permutation, coordinates, first_pass3)
+}
+
+/// Absolute feature point and id of a cell, from the permutation table.
+pub(crate) fn table_feature<const N: usize>(
+    permutation: &Permutation,
+    cell: [i64; N],
+) -> ([f64; N], u64) {
     let wrapped = cell.map(|value| value.rem_euclid(256) as usize);
     let (jitter, id) = cell_feature(permutation, wrapped);
+    absolute(cell, jitter, id)
+}
+
+pub(crate) fn absolute<const N: usize>(
+    cell: [i64; N],
+    jitter: [f64; N],
+    id: u64,
+) -> ([f64; N], u64) {
     let mut position = [0.0; N];
     for axis in 0..N {
         position[axis] = cell[axis] as f64 + jitter[axis];
@@ -381,6 +403,90 @@ fn visit_cell<const N: usize>(
         local,
         best,
     );
+}
+
+/// Worley search over a hash-keyed lattice: `feature(cell)` gives a cell's
+/// jitter in `[0, 1)^N` and id. Same exact search as the table path: every
+/// cell within Chebyshev distance 1, then outer rings while their lower
+/// distance bound can still beat `f2`.
+pub(crate) fn hashed_sample<const N: usize>(
+    coordinates: [f64; N],
+    feature: impl Fn([i64; N]) -> ([f64; N], u64),
+) -> WorleySample<N> {
+    let mut cell = [0_i64; N];
+    let mut local = [0.0; N];
+    for axis in 0..N {
+        let floor = coordinates[axis].floor();
+        cell[axis] = floor as i64;
+        local[axis] = coordinates[axis] - floor;
+    }
+    let mut best = Nearest {
+        f1_squared: f64::INFINITY,
+        f2_squared: f64::INFINITY,
+        nearest: [0.0; N],
+        feature_id: u64::MAX,
+    };
+    let margin = local
+        .iter()
+        .map(|&fraction| fraction.min(1.0 - fraction))
+        .fold(1.0, f64::min);
+    let mut ring = 0_i64;
+    loop {
+        if ring >= 2 {
+            let bound = ((ring - 1) as f64 + margin - PRUNE_SLACK).max(0.0);
+            if bound * bound > best.f2_squared {
+                break;
+            }
+        }
+        let mut offset = [-ring; N];
+        'cells: loop {
+            if offset.iter().any(|&delta| delta.abs() == ring) {
+                let mut lower_squared = 0.0;
+                for axis in 0..N {
+                    let gap = match offset[axis] {
+                        0 => 0.0,
+                        delta if delta > 0 => delta as f64 - local[axis],
+                        delta => local[axis] + (-delta - 1) as f64,
+                    };
+                    let gap = (gap - PRUNE_SLACK).max(0.0);
+                    lower_squared += gap * gap;
+                }
+                if lower_squared <= best.f2_squared {
+                    let mut target = cell;
+                    for axis in 0..N {
+                        target[axis] += offset[axis];
+                    }
+                    let (jitter, feature_id) = feature(target);
+                    let mut delta = [0.0; N];
+                    let mut distance_squared = 0.0;
+                    for axis in 0..N {
+                        delta[axis] = (offset[axis] as f64 + jitter[axis]) - local[axis];
+                        distance_squared += delta[axis] * delta[axis];
+                    }
+                    best.insert(distance_squared, delta, feature_id);
+                }
+            }
+            let mut axis = 0;
+            loop {
+                if axis == N {
+                    break 'cells;
+                }
+                offset[axis] += 1;
+                if offset[axis] <= ring {
+                    break;
+                }
+                offset[axis] = -ring;
+                axis += 1;
+            }
+        }
+        ring += 1;
+    }
+    WorleySample {
+        f1: best.f1_squared.sqrt(),
+        f2: best.f2_squared.sqrt(),
+        nearest: best.nearest,
+        feature_id: best.feature_id,
+    }
 }
 
 #[cfg(test)]

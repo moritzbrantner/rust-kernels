@@ -1,4 +1,4 @@
-use crate::Permutation;
+use crate::NoiseLattice;
 
 const F2: f64 = 0.366_025_403_784_438_65;
 const G2: f64 = 0.211_324_865_405_187_13;
@@ -24,9 +24,9 @@ fn reduced_skew_lattice<const N: usize>(
     coordinates: [f64; N],
     skew_factor: f64,
     unskew_factor: f64,
-) -> ([usize; N], [f64; N]) {
+) -> ([i64; N], [f64; N]) {
     let skew_terms = coordinates.map(|coordinate| periodic_product(coordinate, skew_factor));
-    let mut cells = [0_usize; N];
+    let mut cells = [0_i64; N];
     let mut fractions = [0.0; N];
 
     for axis in 0..N {
@@ -35,7 +35,7 @@ fn reduced_skew_lattice<const N: usize>(
             reduced = (reduced + term).rem_euclid(LATTICE_PERIOD);
         }
         let cell = reduced.floor();
-        cells[axis] = cell as usize;
+        cells[axis] = cell as i64;
         fractions[axis] = reduced - cell;
     }
 
@@ -105,13 +105,13 @@ const GRADIENTS_4D: [[f64; 4]; 32] = [
 /// periodic skew lattice before local offsets are formed, avoiding cancellation.
 /// The hot sampling path performs no allocation or mutation.
 #[must_use]
-pub fn simplex2(permutation: &Permutation, x: f64, y: f64) -> f64 {
+pub fn simplex2<L: NoiseLattice>(lattice: &L, x: f64, y: f64) -> f64 {
     assert!(
         x.is_finite() && y.is_finite(),
         "Simplex coordinates must be finite"
     );
 
-    let (ii, jj, x0, y0) = if needs_skew_reduction([x, y]) {
+    let (ii, jj, x0, y0) = if L::SKEW_REDUCTION && needs_skew_reduction([x, y]) {
         let (cells, origin) = reduced_skew_lattice([x, y], F2, G2);
         (cells[0], cells[1], origin[0], origin[1])
     } else {
@@ -133,8 +133,8 @@ pub fn simplex2(permutation: &Permutation, x: f64, y: f64) -> f64 {
         );
         let unskew = lattice_sum * G2;
         (
-            lattice_index(i),
-            lattice_index(j),
+            lattice.cell(i),
+            lattice.cell(j),
             x - i + unskew,
             y - j + unskew,
         )
@@ -146,9 +146,9 @@ pub fn simplex2(permutation: &Permutation, x: f64, y: f64) -> f64 {
     let x2 = x0 - 1.0 + 2.0 * G2;
     let y2 = y0 - 1.0 + 2.0 * G2;
 
-    let n0 = contribution2(permutation.hash2(ii, jj), x0, y0);
-    let n1 = contribution2(permutation.hash2(ii + i1, jj + j1), x1, y1);
-    let n2 = contribution2(permutation.hash2(ii + 1, jj + 1), x2, y2);
+    let n0 = contribution2(lattice.corner2(ii, jj), x0, y0);
+    let n1 = contribution2(lattice.corner2(ii + i1, jj + j1), x1, y1);
+    let n2 = contribution2(lattice.corner2(ii + 1, jj + 1), x2, y2);
 
     70.0 * (n0 + n1 + n2)
 }
@@ -159,13 +159,13 @@ pub fn simplex2(permutation: &Permutation, x: f64, y: f64) -> f64 {
 /// periodic skew lattice before local offsets are formed, avoiding cancellation.
 /// The hot sampling path performs no allocation or mutation.
 #[must_use]
-pub fn simplex3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
+pub fn simplex3<L: NoiseLattice>(lattice: &L, x: f64, y: f64, z: f64) -> f64 {
     assert!(
         x.is_finite() && y.is_finite() && z.is_finite(),
         "Simplex coordinates must be finite"
     );
 
-    let (ii, jj, kk, x0, y0, z0) = if needs_skew_reduction([x, y, z]) {
+    let (ii, jj, kk, x0, y0, z0) = if L::SKEW_REDUCTION && needs_skew_reduction([x, y, z]) {
         let (cells, origin) = reduced_skew_lattice([x, y, z], F3, G3);
         (
             cells[0], cells[1], cells[2], origin[0], origin[1], origin[2],
@@ -191,9 +191,9 @@ pub fn simplex3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
         );
         let unskew = lattice_sum * G3;
         (
-            lattice_index(i),
-            lattice_index(j),
-            lattice_index(k),
+            lattice.cell(i),
+            lattice.cell(j),
+            lattice.cell(k),
             x - i + unskew,
             y - j + unskew,
             z - k + unskew,
@@ -212,10 +212,10 @@ pub fn simplex3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
     let y3 = y0 - 1.0 + 3.0 * G3;
     let z3 = z0 - 1.0 + 3.0 * G3;
 
-    let n0 = contribution3(permutation.hash3(ii, jj, kk), x0, y0, z0);
-    let n1 = contribution3(permutation.hash3(ii + i1, jj + j1, kk + k1), x1, y1, z1);
-    let n2 = contribution3(permutation.hash3(ii + i2, jj + j2, kk + k2), x2, y2, z2);
-    let n3 = contribution3(permutation.hash3(ii + 1, jj + 1, kk + 1), x3, y3, z3);
+    let n0 = contribution3(lattice.corner3(ii, jj, kk), x0, y0, z0);
+    let n1 = contribution3(lattice.corner3(ii + i1, jj + j1, kk + k1), x1, y1, z1);
+    let n2 = contribution3(lattice.corner3(ii + i2, jj + j2, kk + k2), x2, y2, z2);
+    let n3 = contribution3(lattice.corner3(ii + 1, jj + 1, kk + 1), x3, y3, z3);
 
     32.0 * (n0 + n1 + n2 + n3)
 }
@@ -226,53 +226,54 @@ pub fn simplex3(permutation: &Permutation, x: f64, y: f64, z: f64) -> f64 {
 /// fields. Coordinates must remain finite; large values use periodic skew-lattice
 /// reduction before local offsets are formed.
 #[must_use]
-pub fn simplex4(permutation: &Permutation, x: f64, y: f64, z: f64, w: f64) -> f64 {
+pub fn simplex4<L: NoiseLattice>(lattice: &L, x: f64, y: f64, z: f64, w: f64) -> f64 {
     assert!(
         x.is_finite() && y.is_finite() && z.is_finite() && w.is_finite(),
         "Simplex coordinates must be finite"
     );
 
-    let (ii, jj, kk, ll, x0, y0, z0, w0) = if needs_skew_reduction([x, y, z, w]) {
-        let (cells, origin) = reduced_skew_lattice([x, y, z, w], F4, G4);
-        (
-            cells[0], cells[1], cells[2], cells[3], origin[0], origin[1], origin[2], origin[3],
-        )
-    } else {
-        let sum = x + y + z + w;
-        assert!(sum.is_finite(), "Simplex skew transform must remain finite");
-        let skew = sum * F4;
-        let skewed_x = x + skew;
-        let skewed_y = y + skew;
-        let skewed_z = z + skew;
-        let skewed_w = w + skew;
-        assert!(
-            skewed_x.is_finite()
-                && skewed_y.is_finite()
-                && skewed_z.is_finite()
-                && skewed_w.is_finite(),
-            "Simplex skew transform must remain finite"
-        );
-        let i = skewed_x.floor();
-        let j = skewed_y.floor();
-        let k = skewed_z.floor();
-        let l = skewed_w.floor();
-        let lattice_sum = i + j + k + l;
-        assert!(
-            lattice_sum.is_finite(),
-            "Simplex skew transform must remain finite"
-        );
-        let unskew = lattice_sum * G4;
-        (
-            lattice_index(i),
-            lattice_index(j),
-            lattice_index(k),
-            lattice_index(l),
-            x - i + unskew,
-            y - j + unskew,
-            z - k + unskew,
-            w - l + unskew,
-        )
-    };
+    let (ii, jj, kk, ll, x0, y0, z0, w0) =
+        if L::SKEW_REDUCTION && needs_skew_reduction([x, y, z, w]) {
+            let (cells, origin) = reduced_skew_lattice([x, y, z, w], F4, G4);
+            (
+                cells[0], cells[1], cells[2], cells[3], origin[0], origin[1], origin[2], origin[3],
+            )
+        } else {
+            let sum = x + y + z + w;
+            assert!(sum.is_finite(), "Simplex skew transform must remain finite");
+            let skew = sum * F4;
+            let skewed_x = x + skew;
+            let skewed_y = y + skew;
+            let skewed_z = z + skew;
+            let skewed_w = w + skew;
+            assert!(
+                skewed_x.is_finite()
+                    && skewed_y.is_finite()
+                    && skewed_z.is_finite()
+                    && skewed_w.is_finite(),
+                "Simplex skew transform must remain finite"
+            );
+            let i = skewed_x.floor();
+            let j = skewed_y.floor();
+            let k = skewed_z.floor();
+            let l = skewed_w.floor();
+            let lattice_sum = i + j + k + l;
+            assert!(
+                lattice_sum.is_finite(),
+                "Simplex skew transform must remain finite"
+            );
+            let unskew = lattice_sum * G4;
+            (
+                lattice.cell(i),
+                lattice.cell(j),
+                lattice.cell(k),
+                lattice.cell(l),
+                x - i + unskew,
+                y - j + unskew,
+                z - k + unskew,
+                w - l + unskew,
+            )
+        };
 
     let [rank_x, rank_y, rank_z, rank_w] = simplex4_ranks(x0, y0, z0, w0);
     let first = [
@@ -294,16 +295,16 @@ pub fn simplex4(permutation: &Permutation, x: f64, y: f64, z: f64, w: f64) -> f6
         step_for_rank(rank_w, 1),
     ];
 
-    let n0 = contribution4(permutation.hash4(ii, jj, kk, ll), x0, y0, z0, w0);
+    let n0 = contribution4(lattice.corner4(ii, jj, kk, ll), x0, y0, z0, w0);
     let n1 = contribution4(
-        permutation.hash4(ii + first[0], jj + first[1], kk + first[2], ll + first[3]),
+        lattice.corner4(ii + first[0], jj + first[1], kk + first[2], ll + first[3]),
         x0 - first[0] as f64 + G4,
         y0 - first[1] as f64 + G4,
         z0 - first[2] as f64 + G4,
         w0 - first[3] as f64 + G4,
     );
     let n2 = contribution4(
-        permutation.hash4(
+        lattice.corner4(
             ii + second[0],
             jj + second[1],
             kk + second[2],
@@ -315,14 +316,14 @@ pub fn simplex4(permutation: &Permutation, x: f64, y: f64, z: f64, w: f64) -> f6
         w0 - second[3] as f64 + 2.0 * G4,
     );
     let n3 = contribution4(
-        permutation.hash4(ii + third[0], jj + third[1], kk + third[2], ll + third[3]),
+        lattice.corner4(ii + third[0], jj + third[1], kk + third[2], ll + third[3]),
         x0 - third[0] as f64 + 3.0 * G4,
         y0 - third[1] as f64 + 3.0 * G4,
         z0 - third[2] as f64 + 3.0 * G4,
         w0 - third[3] as f64 + 3.0 * G4,
     );
     let n4 = contribution4(
-        permutation.hash4(ii + 1, jj + 1, kk + 1, ll + 1),
+        lattice.corner4(ii + 1, jj + 1, kk + 1, ll + 1),
         x0 - 1.0 + 4.0 * G4,
         y0 - 1.0 + 4.0 * G4,
         z0 - 1.0 + 4.0 * G4,
@@ -333,7 +334,7 @@ pub fn simplex4(permutation: &Permutation, x: f64, y: f64, z: f64, w: f64) -> f6
 }
 
 #[inline]
-fn simplex3_corner_steps(x: f64, y: f64, z: f64) -> ((usize, usize, usize), (usize, usize, usize)) {
+fn simplex3_corner_steps(x: f64, y: f64, z: f64) -> ((i64, i64, i64), (i64, i64, i64)) {
     if x >= y {
         if y >= z {
             ((1, 0, 0), (1, 1, 0))
@@ -375,13 +376,8 @@ fn rank_pair(left: f64, right: f64, ranks: &mut [u8; 4], left_index: usize, righ
 }
 
 #[inline]
-fn step_for_rank(rank: u8, threshold: u8) -> usize {
+fn step_for_rank(rank: u8, threshold: u8) -> i64 {
     if rank >= threshold { 1 } else { 0 }
-}
-
-#[inline]
-fn lattice_index(value: f64) -> usize {
-    value.rem_euclid(256.0) as usize
 }
 
 #[inline]

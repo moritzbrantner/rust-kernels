@@ -6,6 +6,7 @@ license.workspace = true
 description = "Deterministic allocation-free procedural noise kernels"
 
 [dependencies]
+hash-kernels = { path = "../hash-kernels" }
 
 [dev-dependencies]
 divan = "=0.1.21"
@@ -24,6 +25,10 @@ harness = false
 
 [[bench]]
 name = "combinators"
+harness = false
+
+[[bench]]
+name = "lattice"
 harness = false
 
 [lints]
