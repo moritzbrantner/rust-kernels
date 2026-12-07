@@ -19,7 +19,8 @@
     "crates/noise-kernels/src/lib.rs",
     "crates/point-process-kernels/src/lib.rs",
     "crates/search-kernels/src/lib.rs",
-    "crates/statistics-kernels/src/lib.rs"
+    "crates/statistics-kernels/src/lib.rs",
+    "crates/texture-statistics-kernels/src/lib.rs"
   ],
   "mutationPolicy": "Every kernel's mutants are enumerated on each pull request and executed in full by the weekly advisory mutation-baseline workflow (cargo-mutants 27.1.0, .cargo/mutants.toml); see docs/mutation-testing.md. There is no score threshold or per-kernel triage of survivors yet, so every row records mutation as 'partial'.",
   "benchmarkPolicy": "'benchmark' means a cargo bench target (Divan, Criterion or Iai-Callgrind) that exercises the kernel; wall-clock results are informational. Deterministic Iai-Callgrind and work/allocation gates are recorded under deterministicPerformance.",

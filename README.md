@@ -156,6 +156,16 @@ consumer-owned.
 
 `statistics-kernels` contains `RunningStats`, a Welford-style streaming accumulator for count, mean, population/sample variance, and standard deviation. Accumulators can be merged without replaying observations, with tests against batch calculations and large-offset fixtures.
 
+`texture-statistics-kernels` measures texture repetition and material identity on
+`f32` luminance images (FFTs through `rustfft`): the autocorrelation peak outside
+three correlation lengths and the spectral spike share (repetition), the best
+normalised cross-correlation of caller-placed probe patches with optional lattice
+exclusion (feature recurrence), Welch radial spectra with their log distance and
+high-frequency energy ratio, histogram W1 and contrast ratio (identity), and the
+seam ratio. It reproduces shader-lab#42's `pcg_lab.py` within 1e-3 and sets no
+thresholds: consumers calibrate two-sided bands per material class against
+reference realisations.
+
 ## Consuming
 
 Consumers depend on the workspace crates through Cargo git dependencies pinned to an exact `rev`.

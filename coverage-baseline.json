@@ -57,6 +57,10 @@
     "statistics-kernels": {
       "percent": 95.85,
       "lines": 193
+    },
+    "texture-statistics-kernels": {
+      "percent": 99.28,
+      "lines": 416
     }
   }
 }
