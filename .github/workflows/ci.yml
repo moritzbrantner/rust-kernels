@@ -127,7 +127,7 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
-          tool: cargo-llvm-cov@0.9.0
+          tool: cargo-llvm-cov@0.9.4
       - name: Measure workspace coverage
         run: |
           mkdir -p target/llvm-cov-baseline
