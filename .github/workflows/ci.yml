@@ -99,9 +99,9 @@ jobs:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: Install Callgrind
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes valgrind
+        uses: moritzbrantner/reusable-workflows/.github/actions/install-system-packages@48ad5f0c0884dde96c65dea269c487c85fc04bda # main
+        with:
+          packages: valgrind
       - name: Install matching Gungraun runner
         run: bash scripts/benchmark-smoke.sh --install-runner
       - name: Run deterministic performance smoke
