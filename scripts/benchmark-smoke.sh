@@ -15,12 +15,16 @@ if value is not None:
 }
 runner_version="$(benchmark_version < Cargo.toml)"
 : "${runner_version:?Missing workspace gungraun pin}"
+if [[ $# == 1 && "${1:-}" == "--runner-version" ]]; then
+  printf '%s\n' "$runner_version"
+  exit
+fi
 if [[ "${1:-}" == "--install-runner" ]]; then
   cargo install gungraun-runner --version "=$runner_version" --locked
   exit
 fi
 if [[ $# != 0 ]]; then
-  printf 'Usage: %s [--install-runner]\n' "$0" >&2
+  printf 'Usage: %s [--runner-version|--install-runner]\n' "$0" >&2
   exit 2
 fi
 actual_runner="$(gungraun-runner --version)"
