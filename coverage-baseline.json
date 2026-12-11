@@ -42,6 +42,10 @@
       "percent": 99.11,
       "lines": 564
     },
+    "rust-kernels-wfc-json": {
+      "percent": 98.96,
+      "lines": 193
+    },
     "search-kernels": {
       "percent": 100.0,
       "lines": 462
@@ -61,6 +65,10 @@
     "texture-statistics-kernels": {
       "percent": 99.28,
       "lines": 416
+    },
+    "wfc-kernels": {
+      "percent": 100.0,
+      "lines": 289
     }
   }
 }

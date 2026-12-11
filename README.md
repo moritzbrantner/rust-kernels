@@ -166,6 +166,48 @@ seam ratio. It reproduces shader-lab#42's `pcg_lab.py` within 1e-3 and sets no
 thresholds: consumers calibrate two-sided bands per material class against
 reference realisations.
 
+### Wave Function Collapse
+
+`wfc-kernels` provides `solve`, a deterministic 2D simple-tiled Wave Function
+Collapse solver (Gumin's `SimpleTiledModel`) over a finite rectangular grid:
+
+- stable `u32` tile ids with positive integer weights, directional (possibly
+  asymmetric) four-direction adjacency rules and optional per-cell fixed domains
+  that are applied before observation and never overridden
+- minimum-remaining-values observation (ties to the lowest row-major cell),
+  integer-weighted sampling from `hash-kernels` SplitMix64 draws keyed by
+  `stream_key(seed, attempt)`, and AC-3 propagation to a fixpoint over the shared
+  `collection-kernels` `BitSet`
+- explicit `Limits` (attempts and propagation steps) with deterministic restarts
+  and no backtracking; the outcome is `Solved` (a complete, checked-compatible
+  grid), `Contradiction` (proved by propagation before any random choice) or
+  `Exhausted` (budget, not a proof), and invalid input is a `WfcInputError`
+- `WfcStats` work counters: attempts, failed attempts, observations,
+  propagation steps and removals
+
+Results do not depend on input ordering of tiles, rules or fixed domains. Tile
+meaning, connectivity and rendering stay with consumers. Tests compare the solver
+with an independent brute-force enumerator; `cargo bench -p wfc-kernels` measures
+representative grid sizes.
+
+Processes outside Rust (for example Bun/Node) can call the solver through the
+`wfc-simple-tiled` JSON adapter in `crates/wfc-json`: one request object on
+stdin, one response line on stdout, exit code 0 for `solved`, `contradiction`
+and `exhausted`, 2 for `invalid`. The schema is documented in the
+`rust-kernels-wfc-json` crate.
+
+```bash
+cargo build --release -p rust-kernels-wfc-json
+echo '{"width":2,"height":2,"seed":7,
+  "limits":{"maxAttempts":16,"maxPropagationSteps":100000},
+  "tiles":[{"id":10,"weight":1},{"id":20,"weight":1}],
+  "adjacency":[{"from":10,"direction":"xPos","to":20},{"from":20,"direction":"xPos","to":10},
+               {"from":10,"direction":"yPos","to":20},{"from":20,"direction":"yPos","to":10}],
+  "fixed":[{"x":0,"y":0,"tiles":[10]}]}' | target/release/wfc-simple-tiled
+# {"height":2,"schema":"rust-kernels.wfc.simple-tiled.v1","stats":{"attempts":1,"failedAttempts":0,
+#  "observations":0,"propagationSteps":14,"removals":3},"status":"solved","tiles":[10,20,20,10],"width":2}
+```
+
 ## Consuming
 
 Consumers depend on the workspace crates through Cargo git dependencies pinned to an exact `rev`.
