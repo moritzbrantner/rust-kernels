@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "issue": 52,
+  "kernels": [
+    {
+      "id": "wfc-simple-tiled",
+      "crate": "wfc-kernels",
+      "module": "crate::simple_tiled (solve / TiledProblem / Limits / WfcReport)",
+      "sources": [
+        "crates/wfc-kernels/src/simple_tiled.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "Oracle: tests/oracle.rs compares solve against an independent brute-force enumerator and assignment checker (reads the caller's rule list directly, never the solver's propagation tables) on 400 generated fixtures x 4 seeds: every solved grid is a member of the enumerated solution set, every proved contradiction is unsatisfiable, and the checker reproduces known colouring counts; a mutated valid assignment is rejected (negative control).",
+        "Hand fixtures: the pinned 2x2 A/B checkerboard resolves uniquely by propagation; adjacent pinned A tiles are a proved contradiction; asymmetric directional rules, both rule spellings, boundary-restricted cells, malformed input and exact work budgets.",
+        "Metamorphic: replay identity over seeds 0-15 on four fixtures, permuted/duplicated tiles, rules and fixed domains give identical reports, a pinned seed-0 golden grid guards the documented seed semantics.",
+        "deterministicPerformance: work counters (attempts, observations, propagation steps, removals) are exposed and tests assert exact step budgets and per-attempt observation bounds; there is no Gungraun sentinel yet.",
+        "benchmark: Divan simple_tiled bench solves 3-colouring and 8-level fixtures at 6, 16, 32 and 64 cells per side.",
+        "runtimeProfiler: no runtime-profiler workload has been added for this kernel."
+      ]
+    }
+  ]
+}

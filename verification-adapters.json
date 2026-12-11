@@ -10,6 +10,14 @@
         "crates/web-demo/src/bench_shapes.rs",
         "crates/web-demo/src/lib.rs"
       ]
+    },
+    {
+      "crate": "rust-kernels-wfc-json",
+      "role": "JSON stdin/stdout process adapter (wfc-simple-tiled binary) that maps requests onto wfc-kernels and reports its outcome and work counters; owns no solver semantics",
+      "sources": [
+        "crates/wfc-json/src/lib.rs",
+        "crates/wfc-json/src/main.rs"
+      ]
     }
   ]
 }
