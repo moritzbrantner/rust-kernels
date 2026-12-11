@@ -18,6 +18,7 @@
       "runtimeProfiler": "missing",
       "notes": [
         "Oracle: tests/oracle.rs compares solve against an independent brute-force enumerator and assignment checker (reads the caller's rule list directly, never the solver's propagation tables) on 400 generated fixtures x 4 seeds: every solved grid is a member of the enumerated solution set, every proved contradiction is unsatisfiable, and the checker reproduces known colouring counts; a mutated valid assignment is rejected (negative control).",
+        "Property sweep: 600 further generated fixtures x 5 budgets (down to 0 propagation steps and 1 attempt) x 3 seeds: UNSAT is never solved, SAT is never a contradiction and is exhausted only under tiny budgets; the wfc-simple-tiled binary is invoked as a process for every status and error code and must equal the in-process response.",
         "Hand fixtures: the pinned 2x2 A/B checkerboard resolves uniquely by propagation; adjacent pinned A tiles are a proved contradiction; asymmetric directional rules, both rule spellings, boundary-restricted cells, malformed input and exact work budgets.",
         "Metamorphic: replay identity over seeds 0-15 on four fixtures, permuted/duplicated tiles, rules and fixed domains give identical reports, a pinned seed-0 golden grid guards the documented seed semantics.",
         "deterministicPerformance: work counters (attempts, observations, propagation steps, removals) are exposed and tests assert exact step budgets and per-attempt observation bounds; there is no Gungraun sentinel yet.",

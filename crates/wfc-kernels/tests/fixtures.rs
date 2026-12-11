@@ -613,3 +613,111 @@ fn integer_weights_bias_the_draw() {
     // Expected 240 of 256; allow a wide statistical margin.
     assert!((216..=252).contains(&heavy), "{heavy}");
 }
+
+#[test]
+fn degenerate_edge_grids_1x1_1xn_and_nx1() {
+    // 1x1: any rules (even none) are irrelevant; pins still apply.
+    let single = TiledProblem {
+        width: 1,
+        height: 1,
+        tiles: tiles(&[A, B]),
+        adjacency: vec![],
+        fixed: vec![pin(0, 0, &[B])],
+    };
+    let report = solve(&single, 3, GENEROUS).unwrap();
+    assert_eq!(solved(&report.outcome).tiles, [B]);
+    assert_eq!(report.stats.observations, 0);
+
+    // A horizontal-only alternation solves Nx1 rows but proves 1xN columns
+    // impossible, and vice versa: directions are not interchangeable.
+    let horizontal = vec![rule(A, Direction::XPos, B), rule(B, Direction::XPos, A)];
+    let vertical = vec![rule(A, Direction::YPos, B), rule(B, Direction::YPos, A)];
+    for n in [2_u32, 3, 7, 64] {
+        for (adjacency, solvable_w, solvable_h) in
+            [(horizontal.clone(), n, 1), (vertical.clone(), 1, n)]
+        {
+            let ok = TiledProblem {
+                width: solvable_w,
+                height: solvable_h,
+                tiles: tiles(&[A, B]),
+                adjacency: adjacency.clone(),
+                fixed: vec![pin(0, 0, &[A])],
+            };
+            let report = solve(&ok, 1, GENEROUS).unwrap();
+            let grid = solved(&report.outcome);
+            check_assignment(&ok, grid).unwrap();
+            let expected: Vec<u32> = (0..n).map(|i| if i % 2 == 0 { A } else { B }).collect();
+            assert_eq!(grid.tiles, expected);
+            assert_eq!(report.stats.observations, 0, "pin implies the whole line");
+
+            let transposed = TiledProblem {
+                width: solvable_h,
+                height: solvable_w,
+                ..ok
+            };
+            assert!(matches!(
+                solve(&transposed, 1, GENEROUS).unwrap().outcome,
+                WfcOutcome::Contradiction { .. }
+            ));
+        }
+    }
+
+    // Unpinned 1xN / Nx1 lines with free choice still reach both phases.
+    for (w, h) in [(9, 1), (1, 9)] {
+        let free = TiledProblem {
+            width: w,
+            height: h,
+            tiles: tiles(&[A, B]),
+            adjacency: symmetric(&[(A, B)]),
+            fixed: vec![],
+        };
+        let firsts: std::collections::BTreeSet<u32> = (0..16)
+            .map(|seed| {
+                let report = solve(&free, seed, GENEROUS).unwrap();
+                let grid = solved(&report.outcome);
+                check_assignment(&free, grid).unwrap();
+                assert_eq!(report.stats.observations, 1);
+                grid.tiles[0]
+            })
+            .collect();
+        assert_eq!(firsts.len(), 2, "{w}x{h}");
+    }
+}
+
+#[test]
+fn overwhelming_weight_dominates_unconstrained_cells() {
+    // Every pair is allowed in every direction, so each cell is an
+    // independent weighted draw: tile 9 has weight 97 of a total 100.
+    let ids = [1, 2, 3, 9];
+    let pairs: Vec<(u32, u32)> = ids
+        .iter()
+        .flat_map(|&a| ids.iter().map(move |&b| (a, b)))
+        .collect();
+    let problem = TiledProblem {
+        width: 8,
+        height: 8,
+        tiles: vec![
+            Tile { id: 1, weight: 1 },
+            Tile { id: 2, weight: 1 },
+            Tile { id: 3, weight: 1 },
+            Tile { id: 9, weight: 97 },
+        ],
+        adjacency: symmetric(&pairs),
+        fixed: vec![],
+    };
+    let mut counts = std::collections::BTreeMap::new();
+    for seed in 0..16 {
+        let report = solve(&problem, seed, GENEROUS).unwrap();
+        let grid = solved(&report.outcome);
+        check_assignment(&problem, grid).unwrap();
+        assert_eq!(report.stats.removals, 0, "nothing is ever pruned");
+        assert_eq!(report.stats.observations, 64);
+        for &tile in &grid.tiles {
+            *counts.entry(tile).or_insert(0_u32) += 1;
+        }
+    }
+    let heavy = counts[&9];
+    // 1024 draws, expected 993.3 heavy; binomial sd ~5.5.
+    assert!((965..=1015).contains(&heavy), "{counts:?}");
+    assert!(counts.len() > 1, "light tiles still occur: {counts:?}");
+}

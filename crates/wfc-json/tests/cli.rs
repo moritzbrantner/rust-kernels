@@ -282,3 +282,172 @@ fn binary_reads_stdin_and_writes_one_json_line() {
         }
     }
 }
+
+fn invoke(stdin: &str) -> (Value, i32) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wfc-simple-tiled"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.stderr.is_empty(), "stderr must stay empty");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.ends_with('\n') && text.lines().count() == 1, "{text}");
+    let body: Value = serde_json::from_str(&text).unwrap();
+    // The process output is exactly the in-process response.
+    let in_process = respond(stdin);
+    assert_eq!(body, in_process.body);
+    let code = output.status.code().unwrap();
+    assert_eq!(code, in_process.exit_code);
+    (body, code)
+}
+
+fn keys(value: &Value) -> Vec<&str> {
+    value
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect()
+}
+
+const STATS_KEYS: [&str; 5] = [
+    "attempts",
+    "failedAttempts",
+    "observations",
+    "propagationSteps",
+    "removals",
+];
+
+#[test]
+fn process_round_trips_every_status_with_the_documented_schema() {
+    // solved
+    let (body, code) =
+        invoke(&checkerboard(json!([{ "x": 0, "y": 0, "tiles": [10] }])).to_string());
+    assert_eq!(code, 0);
+    assert_eq!(
+        keys(&body),
+        ["height", "schema", "stats", "status", "tiles", "width"]
+    );
+    assert_eq!(keys(&body["stats"]), STATS_KEYS);
+    assert_eq!(body["tiles"], json!([10, 20, 20, 10]));
+    // The grid is a full row-major width x height assignment.
+    assert_eq!(
+        body["tiles"].as_array().unwrap().len() as u64,
+        body["width"].as_u64().unwrap() * body["height"].as_u64().unwrap()
+    );
+
+    // contradiction
+    let (body, code) = invoke(
+        &checkerboard(json!([
+            { "x": 0, "y": 0, "tiles": [10] },
+            { "x": 0, "y": 1, "tiles": [10] },
+        ]))
+        .to_string(),
+    );
+    assert_eq!(code, 0);
+    assert_eq!(keys(&body), ["cell", "schema", "stats", "status"]);
+    assert_eq!(body["status"], "contradiction");
+    assert_eq!(keys(&body["cell"]), ["x", "y"]);
+    assert_eq!(keys(&body["stats"]), STATS_KEYS);
+
+    // exhausted
+    let mut tight = checkerboard(json!([]));
+    tight["limits"]["maxPropagationSteps"] = json!("2");
+    let (body, code) = invoke(&tight.to_string());
+    assert_eq!(code, 0);
+    assert_eq!(keys(&body), ["exhaustedBy", "schema", "stats", "status"]);
+    assert_eq!(body["status"], "exhausted");
+    assert_eq!(body["exhaustedBy"], "propagationSteps");
+    assert_eq!(body["stats"]["propagationSteps"], 2);
+
+    // invalid (malformed JSON, empty stdin)
+    for input in ["{\"width\": ", "", "null"] {
+        let (body, code) = invoke(input);
+        assert_eq!(code, 2);
+        assert_eq!(keys(&body), ["error", "schema", "status"]);
+        assert_eq!(keys(&body["error"]), ["code", "message"]);
+        assert_eq!(body["error"]["code"], "malformedRequest");
+        assert_eq!(body["schema"], SCHEMA);
+    }
+}
+
+#[test]
+fn process_reports_every_kernel_error_code() {
+    let cases = [
+        (json!({ "height": 0 }), "emptyGrid"),
+        (json!({ "width": 2000, "height": 2000 }), "gridTooLarge"),
+        (json!({ "tiles": [] }), "noTiles"),
+        (
+            json!({ "tiles": (0..4097).map(|id| json!({ "id": id, "weight": 1 })).collect::<Vec<_>>() }),
+            "tooManyTiles",
+        ),
+        (
+            json!({ "tiles": [{ "id": 10, "weight": 0 }, { "id": 20, "weight": 1 }] }),
+            "zeroWeight",
+        ),
+        (
+            json!({ "tiles": [{ "id": 20, "weight": 1 }, { "id": 20, "weight": 1 }] }),
+            "duplicateTile",
+        ),
+        (
+            json!({ "adjacency": [{ "from": 3, "direction": "yNeg", "to": 10 }] }),
+            "unknownTileInRule",
+        ),
+        (
+            json!({ "fixed": [{ "x": 0, "y": 9, "tiles": [10] }] }),
+            "fixedCellOutOfBounds",
+        ),
+        (
+            json!({ "fixed": [{ "x": 1, "y": 1, "tiles": [10] }, { "x": 1, "y": 1, "tiles": [10] }] }),
+            "duplicateFixedCell",
+        ),
+        (
+            json!({ "fixed": [{ "x": 1, "y": 1, "tiles": [] }] }),
+            "emptyFixedDomain",
+        ),
+        (
+            json!({ "fixed": [{ "x": 1, "y": 1, "tiles": [11] }] }),
+            "unknownTileInFixedDomain",
+        ),
+        (
+            json!({ "limits": { "maxAttempts": 0, "maxPropagationSteps": 1 } }),
+            "zeroAttempts",
+        ),
+    ];
+    for (patch, expected) in cases {
+        let mut request = checkerboard(json!([]));
+        for (key, value) in patch.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        let (body, code) = invoke(&request.to_string());
+        assert_eq!(code, 2, "{body}");
+        assert_eq!(body["status"], "invalid");
+        assert_eq!(body["error"]["code"], expected, "{body}");
+    }
+}
+
+#[test]
+fn process_replays_identically_across_invocations() {
+    let mut request = checkerboard(json!([]));
+    request["width"] = json!(6);
+    request["height"] = json!(5);
+    let mut grids = std::collections::BTreeSet::new();
+    for seed in 0..8 {
+        request["seed"] = json!(seed);
+        let (first, code) = invoke(&request.to_string());
+        assert_eq!(code, 0);
+        let (second, _) = invoke(&request.to_string());
+        assert_eq!(first, second);
+        grids.insert(first["tiles"].to_string());
+    }
+    // A free 6x5 checkerboard has exactly two phases; seeds reach both.
+    assert_eq!(grids.len(), 2);
+}

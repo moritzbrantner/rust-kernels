@@ -254,3 +254,71 @@ fn every_solution_of_an_ambiguous_fixture_is_reachable() {
     assert_eq!(solutions.len(), 18);
     assert_eq!(found, solutions);
 }
+
+/// Property sweep over a second, disjoint range of generated fixtures and a
+/// ladder of budgets, including tiny ones: a satisfiable problem is solved
+/// with a valid grid or reported exhausted (never a contradiction); an
+/// unsatisfiable one is never solved. Exhaustion by attempts on a
+/// satisfiable fixture only happens with a tiny attempt budget.
+#[test]
+fn property_outcomes_respect_satisfiability_under_any_budget() {
+    let budgets = [
+        Limits {
+            max_attempts: 1,
+            max_propagation_steps: 0,
+        },
+        Limits {
+            max_attempts: 1,
+            max_propagation_steps: 3,
+        },
+        Limits {
+            max_attempts: 1,
+            max_propagation_steps: 40,
+        },
+        Limits {
+            max_attempts: 2,
+            max_propagation_steps: 1_000_000,
+        },
+        LIMITS,
+    ];
+    let mut fixtures = 0;
+    let mut runs = 0;
+    let mut tiny_exhausted = 0;
+    for index in 10_000..10_600 {
+        let problem = generated(index);
+        let solutions: BTreeSet<Vec<u32>> = enumerate_solutions(&problem).into_iter().collect();
+        fixtures += 1;
+        for limits in budgets {
+            for seed in [0, 1, 0xdead_beef] {
+                runs += 1;
+                let report = solve(&problem, seed, limits).unwrap();
+                let s = report.stats;
+                assert!(s.propagation_steps <= limits.max_propagation_steps);
+                assert!(s.attempts <= limits.max_attempts);
+                match &report.outcome {
+                    WfcOutcome::Solved(grid) => {
+                        assert!(!solutions.is_empty(), "fixture {index}: UNSAT solved");
+                        check_assignment(&problem, grid).unwrap();
+                        assert!(solutions.contains(&grid.tiles));
+                    }
+                    WfcOutcome::Contradiction { .. } => {
+                        assert!(solutions.is_empty(), "fixture {index}: SAT contradiction");
+                    }
+                    WfcOutcome::Exhausted(by) => {
+                        if !solutions.is_empty() {
+                            tiny_exhausted += 1;
+                            let tiny =
+                                limits.max_propagation_steps <= 40 || limits.max_attempts <= 2;
+                            assert!(tiny, "fixture {index} {limits:?}: SAT exhausted ({by:?})");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "property sweep: {fixtures} fixtures, {runs} runs, \
+         {tiny_exhausted} satisfiable runs exhausted under tiny budgets"
+    );
+    assert!(tiny_exhausted > 0, "tiny budgets must actually bite");
+}
