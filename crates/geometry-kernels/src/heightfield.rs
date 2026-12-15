@@ -222,7 +222,14 @@ impl PreparedHeightfield3 {
                 let first = first.map(|value| value / magnitude);
                 let second = second.map(|value| value / magnitude);
                 let cross = crate::math3::cross(first, second);
-                let length = cross[0].hypot(cross[1]).hypot(cross[2]);
+                // The scaled differences bound every component by 2, so the squares
+                // cannot overflow; scaling by the largest component also keeps a sliver's
+                // tiny normal from underflowing. One correctly rounded `sqrt` replaces two
+                // `hypot` calls, which are software routines on WebAssembly.
+                let largest = cross.into_iter().map(f64::abs).fold(0.0, f64::max);
+                let unit = cross.map(|value| value / largest);
+                let length =
+                    largest * (unit[0] * unit[0] + unit[1] * unit[1] + unit[2] * unit[2]).sqrt();
                 if !length.is_finite() || length == 0.0 || cross[1] <= 0.0 {
                     return Err(NonFiniteComputation);
                 }
