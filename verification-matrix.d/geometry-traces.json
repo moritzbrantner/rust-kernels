@@ -10,7 +10,7 @@
         "crates/geometry-kernels/src/gjk_trace.rs"
       ],
       "oracleDifferential": "present",
-      "propertyMetamorphic": "missing",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "missing",
@@ -19,7 +19,8 @@
       "notes": [
         "Trace tests compare the materialized result and every retained simplex/search-direction prefix against the allocation-free authoritative GJK implementation.",
         "benchmark: N/A. Diagnostic replay that materializes every GJK step for inspection; performance is owned by the allocation-free gjk-intersection kernel it mirrors.",
-        "runtimeProfiler: N/A. Diagnostic replay of gjk-intersection, not a runtime hot path."
+        "runtimeProfiler: N/A. Diagnostic replay of gjk-intersection, not a runtime hot path.",
+        "audit_regressions checks scaled OBB decisions against SAT and trace parity. Prefix tests vary the iteration limit."
       ]
     }
   ]

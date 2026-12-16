@@ -9,8 +9,8 @@
       "sources": [
         "crates/geometry-kernels/src/halfspace.rs"
       ],
-      "oracleDifferential": "missing",
-      "propertyMetamorphic": "missing",
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "n/a",
@@ -19,7 +19,8 @@
       "notes": [
         "Closed-form capsule/segment queries against an infinite plane: contact separation and point, linear sweep time of impact, and segment entry fraction (0 when the start is inside). A Cargo-native case covers a floor: separated contact, a landing sweep, parallel motion that misses, a segment entering from outside, starting inside, and receding.",
         "deterministicPerformance: constant work per call with no loops or allocation; no work counters are reported.",
-        "benchmark: gap. No benchmark covers these constant-time closed forms yet."
+        "benchmark: gap. No benchmark covers these constant-time closed forms yet.",
+        "A discrete quarter-step oracle checks first entry including initial overlap, endpoint hits and misses under translation, endpoint reversal and sphere collapse."
       ]
     }
   ]

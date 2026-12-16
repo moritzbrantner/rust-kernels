@@ -436,6 +436,7 @@ mod tests {
         let bodies = fixture();
         let trace = trace_static_bvh(&bodies);
         let possible = (bodies.len() * (bodies.len() - 1) / 2) as u64;
+        assert_eq!(trace.node_pair_visits, trace.steps.len() as u64);
         assert_eq!(trace.represented_pair_count(), possible);
         assert_eq!(
             trace

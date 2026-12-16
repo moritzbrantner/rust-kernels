@@ -161,3 +161,47 @@ fn box_and_segment_queries_visit_logarithmically_many_nodes() {
         assert_logarithmic(name, &points);
     }
 }
+
+#[test]
+fn wide_queries_prune_separated_grids_and_preserve_hits_under_permutation() {
+    for leaves in [64, 256, 1024, 4096] {
+        let (_, mut bodies) = grid(leaves);
+        for _ in 0..2 {
+            let mut tree = bvh_kernels::WideBvh::build(&bodies);
+            assert!(!tree.is_empty());
+            let all = Aabb::new([-1.0; 3], [256.0; 3]);
+            let mut hits = 0;
+            let visited = tree.visit_aabb(all, |_| hits += 1);
+            assert_eq!(hits, leaves);
+            assert_eq!(visited, tree.node_count());
+            // A balanced four-way grid needs log4(n) levels. Allow twice that
+            // depth for partition choices, with one additional segment leaf.
+            let budget = leaves.ilog2() as usize;
+            for body in bodies
+                .iter()
+                .filter(|b| (b.id as usize).is_multiple_of(leaves / 16))
+            {
+                let mut ids = Vec::new();
+                let boxes = tree.visit_aabb(body.aabb, |b| ids.push(b.id));
+                assert_eq!(ids, [body.id]);
+                assert!((1..=budget).contains(&boxes));
+                let [x, _, z] = body.aabb.min;
+                let origin = [x + 0.5, 2.0, z + 0.5];
+                ids.clear();
+                let segments = tree.visit_segment(origin, [0.0, -1.0, 0.0], 1.0, 0.0, |b, t| {
+                    assert_eq!(t, 1.0);
+                    ids.push(b.id);
+                    1.0
+                });
+                assert_eq!(ids, [body.id]);
+                assert!((2..=budget + 1).contains(&segments));
+            }
+            for body in &bodies {
+                assert_eq!(tree.remove(body.id), Some(*body));
+            }
+            assert!(tree.is_empty());
+            tree.visit_aabb(all, |_| panic!("removed leaf visited"));
+            bodies.reverse();
+        }
+    }
+}

@@ -7,7 +7,7 @@
 use std::hash::{Hash, Hasher};
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use graph_kernels::dijkstra;
+use graph_kernels::{astar, dijkstra};
 use std::hint::black_box;
 
 const NODES: u32 = 4_096;
@@ -47,5 +47,20 @@ fn dijkstra_wide_chain(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, dijkstra_wide_chain);
+fn astar_wide_chain(c: &mut Criterion) {
+    c.bench_function("shortest_path/astar_wide_chain_4096", |b| {
+        b.iter(|| {
+            let path = astar(
+                WideNode::new(0),
+                |node| node.id == NODES - 1,
+                neighbors,
+                |node| u64::from(NODES - 1 - node.id),
+            )
+            .expect("chain endpoint is reachable");
+            black_box((path.cost, path.nodes.len()));
+        });
+    });
+}
+
+criterion_group!(benches, dijkstra_wide_chain, astar_wide_chain);
 criterion_main!(benches);

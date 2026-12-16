@@ -2,12 +2,12 @@
 
 Issue #52 makes correctness and performance evidence explicit per public kernel without treating one metric as a substitute for correctness.
 
-The machine-readable matrix is [`verification-matrix.json`](../verification-matrix.json). Each row records the owning crate/module plus the current state of:
+The machine-readable matrix combines [`verification-matrix.json`](../verification-matrix.json) and [its fragments](../verification-matrix.d). See the [verification audit](verification-audit.md) for evidence and outstanding gaps. Each row records the owning crate/module plus the current state of:
 
 - independent oracle or differential testing;
 - property or metamorphic testing;
 - `cargo llvm-cov` coverage reporting;
-- mutation testing (`mutationPolicy`: every kernel is mutated by the advisory baseline, so every row is `partial` until survivors are triaged or a threshold exists);
+- mutation testing (`mutationPolicy`: the advisory baseline targets the workspace, with incomplete runs and targeted triage recorded as `partial`);
 - deterministic performance/complexity invariants (Gungraun sentinels and Rust work/allocation gates);
 - benchmarks (`benchmark`: any `cargo bench` target, whether Divan, Criterion or Gungraun; wall-clock time is informational); and
 - runtime-profiler scenarios.
@@ -22,7 +22,7 @@ Production code may not call `unwrap()` or `expect()`: the workspace denies `cli
 
 `python3 scripts/validate_verification_matrix.py` runs as the blocking `verification-matrix` CI job. It checks matrix structure and inventory only. Every `src/**/*.rs` implementation source in every Cargo workspace member must be owned by at least one kernel row or explicitly listed as a facade. It rejects a row with an empty or absent evidence column, an unknown field, or an `n/a`/`planned` cell without its reason note. Evidence states such as `missing` and `partial` do **not** fail this validation.
 
-Coverage runs in the blocking `coverage-baseline` job. It runs `cargo llvm-cov` across the workspace with all features, then `python3 scripts/coverage_gate.py check target/llvm-cov-baseline/summary.json`, and always uploads `summary.json` (per-file summary data), `summary.txt` (the human-readable table), `lcov.info` (raw LCOV) and `gate.md` (the per-crate comparison) as the `llvm-cov-baseline-<sha>` artifact.
+The aggregate `merge-ready` check requires `coverage-baseline`. Only a successful Markdown-only pull request classification permits it to skip. Failure or cancellation always blocks the aggregate. The coverage job runs `cargo llvm-cov` across the workspace with all features, then `python3 scripts/coverage_gate.py check target/llvm-cov-baseline/summary.json`, and always uploads `summary.json` (per-file summary data), `summary.txt` (the human-readable table), `lcov.info` (raw LCOV) and `gate.md` (the per-crate comparison) as the `llvm-cov-baseline-<sha>` artifact.
 
 The gate sums line coverage per workspace member and compares it with [`coverage-baseline.json`](../coverage-baseline.json). It fails when a crate falls more than `tolerancePercentagePoints` below its recorded percentage, or when a crate is measured but not recorded (or recorded but no longer measured). Coverage above the baseline never fails; the table only suggests updating it. Coverage is visibility, not proof: raising the percentage is not a goal, and oracle, differential and property tests remain the correctness signal.
 

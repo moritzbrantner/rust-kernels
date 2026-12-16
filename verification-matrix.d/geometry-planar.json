@@ -10,14 +10,15 @@
         "crates/geometry-kernels/src/planar.rs"
       ],
       "oracleDifferential": "present",
-      "propertyMetamorphic": "missing",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "missing",
       "benchmark": "missing",
       "runtimeProfiler": "missing",
       "notes": [
-        "Tests cover overlapping and separated coplanar convex hulls and require the trace terminal result to match the authoritative planar GJK result."
+        "Tests cover overlapping and separated coplanar convex hulls and require the trace terminal result to match the authoritative planar GJK result.",
+        "audit_regressions checks both overlap and separation under power-of-two rescaling."
       ]
     }
   ]

@@ -4,9 +4,11 @@
     reason = "benchmarks are not production code; a panic is the intended failure report"
 )]
 
-use bvh_kernels::DynamicAabbTree;
+use bvh_kernels::{DynamicAabbTree, StaticBvhBroadPhase};
 use divan::{Bencher, black_box};
-use spatial_kernels::{Aabb, Body, BroadPhase, NaiveBroadPhase};
+use spatial_kernels::{
+    Aabb, Axis3, Body, BroadPhase, NaiveBroadPhase, SweepAndPruneBroadPhase, UniformGridBroadPhase,
+};
 
 #[global_allocator]
 static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
@@ -54,6 +56,30 @@ fn retained_pair_query(bencher: Bencher, n: usize) {
     let tree = retained_tree(&bodies);
     assert_eq!(tree.overlapping_pairs_result().pairs, expected);
     bencher.bench_local(|| black_box(tree.overlapping_pairs_result()));
+}
+
+fn snapshot(bencher: Bencher, n: usize, phase: impl BroadPhase) {
+    let bodies = clustered_scene(n);
+    assert_eq!(
+        phase.detect(&bodies).pairs,
+        NaiveBroadPhase.detect(&bodies).pairs
+    );
+    bencher.bench_local(|| black_box(phase.detect(black_box(&bodies))));
+}
+
+#[divan::bench(args = [256, 1024, 3000])]
+fn static_bvh(bencher: Bencher, n: usize) {
+    snapshot(bencher, n, StaticBvhBroadPhase);
+}
+
+#[divan::bench(args = [256, 1024, 3000])]
+fn uniform_grid(bencher: Bencher, n: usize) {
+    snapshot(bencher, n, UniformGridBroadPhase::new(1.0));
+}
+
+#[divan::bench(args = [256, 1024, 3000])]
+fn sweep_and_prune(bencher: Bencher, n: usize) {
+    snapshot(bencher, n, SweepAndPruneBroadPhase::new(Axis3::X));
 }
 
 fn probe() {
