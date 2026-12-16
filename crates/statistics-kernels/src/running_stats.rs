@@ -45,9 +45,15 @@ impl RunningStats {
         };
         let delta = value - self.mean;
         if delta.is_finite() {
-            // Preserve the ordinary Welford evaluation order.
-            self.mean += delta / new_count as f64;
-            let delta_after = value - self.mean;
+            let step = delta / new_count as f64;
+            self.mean += step;
+            // For a pair the residual is exactly half the difference. Derive it
+            // before rounding the midpoint to avoid losing or doubling M2.
+            let delta_after = if new_count == 2 {
+                step
+            } else {
+                value - self.mean
+            };
             self.m2 += delta * delta_after;
         } else {
             // Finite opposite-sign endpoints can overflow their difference,
@@ -161,6 +167,20 @@ mod tests {
             m2 / values.len() as f64,
             m2 / (values.len() - 1) as f64,
         )
+    }
+
+    #[test]
+    fn adjacent_observations_keep_their_variance_in_both_orders() {
+        // At 2^53 the spacing is two. The exact midpoint is not representable,
+        // but the two deviations are ±1 and both variances are exact.
+        let low = (1_u64 << 53) as f64;
+        let high = low + 2.0;
+        for values in [[low, high], [high, low]] {
+            let mut stats = RunningStats::new();
+            stats.extend(values);
+            assert_eq!(stats.population_variance(), Some(1.0));
+            assert_eq!(stats.sample_variance(), Some(2.0));
+        }
     }
 
     #[test]
