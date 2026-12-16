@@ -125,6 +125,12 @@ mod tests {
     use super::BitSet;
 
     #[test]
+    #[should_panic(expected = "bit-set index 65 out of bounds for length 65")]
+    fn padding_bits_are_outside_the_universe() {
+        BitSet::new(65).insert(65);
+    }
+
+    #[test]
     fn tracks_bits_across_word_boundaries() {
         let mut set = BitSet::new(130);
         for index in [0, 63, 64, 65, 129] {

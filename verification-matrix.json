@@ -23,7 +23,7 @@
     "crates/texture-statistics-kernels/src/lib.rs",
     "crates/wfc-kernels/src/lib.rs"
   ],
-  "mutationPolicy": "Every kernel's mutants are enumerated on each pull request and executed in full by the weekly advisory mutation-baseline workflow (cargo-mutants 27.1.0, .cargo/mutants.toml); see docs/mutation-testing.md. There is no score threshold or per-kernel triage of survivors yet, so every row records mutation as 'partial'.",
+  "mutationPolicy": "Pull requests enumerate mutation candidates. The weekly advisory workflow attempts the workspace suite with cargo-mutants 27.1.0. Interrupted runs and targeted triage leave mutation partial across the matrix. See docs/mutation-testing.md and docs/verification-audit.md.",
   "benchmarkPolicy": "'benchmark' means a cargo bench target (Divan, Criterion or Gungraun) that exercises the kernel; wall-clock results are informational. Deterministic Gungraun and work/allocation gates are recorded under deterministicPerformance.",
   "kernels": [
     {
@@ -34,13 +34,15 @@
         "crates/spatial-kernels/src/lib.rs"
       ],
       "oracleDifferential": "partial",
-      "propertyMetamorphic": "partial",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "missing",
       "benchmark": "missing",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "spatial_oracles checks closed overlap and containment against lattice point sets and union under operand exchange. Area and expansion retain example coverage."
+      ]
     },
     {
       "id": "morton-code",
@@ -49,14 +51,16 @@
       "sources": [
         "crates/spatial-kernels/src/morton.rs"
       ],
-      "oracleDifferential": "missing",
+      "oracleDifferential": "present",
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "missing",
       "benchmark": "missing",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "spatial_oracles compares both directions with a most-significant-first digit stream at fixed 32-bit and 21-bit widths."
+      ]
     },
     {
       "id": "spatial-hash-3d",
@@ -66,13 +70,15 @@
         "crates/spatial-kernels/src/spatial_hash.rs"
       ],
       "oracleDifferential": "partial",
-      "propertyMetamorphic": "partial",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "missing",
       "benchmark": "missing",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "spatial_oracles uses signed Euclidean division in quarter units and checks translation by one cell. Compact hash mixing has no independent reference."
+      ]
     },
     {
       "id": "naive-broad-phase",
@@ -106,9 +112,11 @@
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "present",
-      "benchmark": "missing",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "benchmark: bvh-kernels dynamic_pairs measures snapshot detection on clustered scenes after checking pair parity with naive detection."
+      ]
     },
     {
       "id": "sweep-and-prune-broad-phase",
@@ -122,9 +130,11 @@
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "present",
-      "benchmark": "missing",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "benchmark: bvh-kernels dynamic_pairs measures snapshot detection on clustered scenes after checking pair parity with naive detection."
+      ]
     },
     {
       "id": "static-bvh",
@@ -140,9 +150,11 @@
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "present",
-      "benchmark": "missing",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "benchmark: bvh-kernels dynamic_pairs measures snapshot detection on clustered scenes after checking pair parity with naive detection."
+      ]
     },
     {
       "id": "dynamic-aabb-tree",
@@ -173,15 +185,16 @@
         "crates/bvh-kernels/src/wide.rs"
       ],
       "oracleDifferential": "present",
-      "propertyMetamorphic": "missing",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
+      "deterministicPerformance": "present",
       "benchmark": "present",
       "runtimeProfiler": "missing",
       "notes": [
         "Segment and box visits are checked against brute force over the live leaves; segment_queries is a Divan microbenchmark, not a deterministic sentinel.",
-        "benchmark: bvh-kernels segment_queries (Divan)."
+        "benchmark: bvh-kernels segment_queries (Divan).",
+        "work_complexity checks input reversal, inclusive segment endpoints, removal, full-tree accounting and logarithmic visit budgets on separated grids."
       ]
     },
     {
@@ -230,10 +243,12 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
+      "deterministicPerformance": "partial",
       "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "heap_ordering_uses_one_priority_comparison_per_decision counts ordering and equality calls for insertions. Repair scaling remains open."
+      ]
     },
     {
       "id": "bit-set",
@@ -246,10 +261,12 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
-      "benchmark": "missing",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "allocation_regressions checks zero heap requests for bit insertion and removal. Divan collection_updates measures batches across three sizes."
+      ]
     },
     {
       "id": "fenwick-tree",
@@ -277,14 +294,17 @@
       "sources": [
         "crates/collection-kernels/src/generational_arena.rs"
       ],
-      "oracleDifferential": "missing",
+      "oracleDifferential": "present",
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
-      "benchmark": "missing",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "allocation_regressions checks zero heap requests for vacant slot reuse. Divan collection_updates measures batches across three sizes.",
+        "exhaustive_short_sequences_keep_stale_handles_invalid tracks active and stale keys, values and ordered iteration in a separate model."
+      ]
     },
     {
       "id": "lru-cache",
@@ -297,12 +317,13 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
+      "deterministicPerformance": "partial",
       "benchmark": "present",
       "runtimeProfiler": "present",
       "notes": [
         "benchmark: collection-kernels lru_cache (Criterion).",
-        "runtimeProfiler: profiles/runtime-profiler/lru.json runs examples/profile_lru.rs (scripts/runtime-profile.sh lru)."
+        "runtimeProfiler: profiles/runtime-profiler/lru.json runs examples/profile_lru.rs (scripts/runtime-profile.sh lru).",
+        "Unit tests count incoming key hashes on inserts, updates and eviction. allocation_regressions checks allocation-free hits."
       ]
     },
     {
@@ -316,11 +337,12 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
+      "deterministicPerformance": "present",
       "benchmark": "present",
       "runtimeProfiler": "missing",
       "notes": [
-        "benchmark: collection-kernels ring_buffer (Criterion)."
+        "benchmark: collection-kernels ring_buffer (Criterion).",
+        "allocation_regressions checks no heap requests through filling and two complete wraparounds at three capacities."
       ]
     },
     {
@@ -334,10 +356,12 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
-      "benchmark": "missing",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "allocation_regressions checks zero heap requests for removal and reinsertion of known keys. Divan collection_updates measures batches across three sizes."
+      ]
     },
     {
       "id": "union-find",
@@ -350,10 +374,12 @@
       "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
-      "benchmark": "missing",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
-      "notes": []
+      "notes": [
+        "allocation_regressions checks zero heap requests for union and connectivity after construction. Divan collection_updates measures batches across three sizes."
+      ]
     },
     {
       "id": "shortest-path-search",
@@ -363,14 +389,14 @@
         "crates/graph-kernels/src/search.rs"
       ],
       "oracleDifferential": "present",
-      "propertyMetamorphic": "partial",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
-      "deterministicPerformance": "missing",
-      "benchmark": "partial",
+      "deterministicPerformance": "partial",
+      "benchmark": "present",
       "runtimeProfiler": "missing",
       "notes": [
-        "benchmark: graph-kernels shortest_path (Criterion) measures dijkstra only; astar has no benchmark."
+        "boundary_regressions enumerates three-node weighted graphs and compares both algorithms against simple routes. Path reconstruction has a clone budget. Criterion shortest_path measures both on a wide-node chain."
       ]
     },
     {
@@ -398,17 +424,35 @@
       "sources": [
         "crates/graph-kernels/src/topology.rs"
       ],
-      "oracleDifferential": "partial",
-      "propertyMetamorphic": "partial",
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
       "coverage": "present",
       "mutation": "partial",
       "deterministicPerformance": "partial",
       "benchmark": "present",
       "runtimeProfiler": "missing",
       "notes": [
-        "SCCs: exhaustive four-vertex reachability oracle, deep chain/cycle subprocess on a 64 KiB stack, explicit seed ordering and test-only once-per-edge traversal counters. Topological-sort evidence is unchanged.",
+        "Floyd closure checks SCC membership, cycle rejection and topological order on all 4096 loop-free four-vertex digraphs. SCC tests also bound stack and edge visits. Topological sort has no scaling budget.",
         "New SCC Divan workloads in benches/boundary_cases.rs cover chains, cycles and disconnected graphs at 64, 512 and 2048 vertices; no claim that heap frames universally improve latency.",
         "benchmark: graph-kernels topology (Criterion) and boundary_cases (Divan, SCC)."
+      ]
+    },
+    {
+      "id": "page-rank",
+      "crate": "graph-kernels",
+      "module": "crate::page_rank",
+      "sources": [
+        "crates/graph-kernels/src/topology.rs"
+      ],
+      "oracleDifferential": "present",
+      "propertyMetamorphic": "present",
+      "coverage": "present",
+      "mutation": "partial",
+      "deterministicPerformance": "missing",
+      "benchmark": "present",
+      "runtimeProfiler": "missing",
+      "notes": [
+        "boundary_regressions compares a parallel-link and dangling-node graph to its stationary distribution under seed reversal. Criterion page_rank measures 2048 nodes with a 40-iteration limit."
       ]
     },
     {
@@ -596,7 +640,7 @@
       "sources": [
         "crates/geometry-kernels/src/math3.rs"
       ],
-      "oracleDifferential": "missing",
+      "oracleDifferential": "partial",
       "propertyMetamorphic": "partial",
       "coverage": "present",
       "mutation": "partial",
@@ -605,7 +649,8 @@
       "runtimeProfiler": "n/a",
       "notes": [
         "benchmark: N/A. Inline fixed-size vector helpers with no algorithmic work of their own; their cost is measured inside every geometry benchmark that calls them.",
-        "runtimeProfiler: N/A. Inline vector helpers; a process-level runtime profile would only measure their callers."
+        "runtimeProfiler: N/A. Inline vector helpers; a process-level runtime profile would only measure their callers.",
+        "Vector triple product identity checks nested cross products against dot products and scaling. Other helpers retain known-value examples."
       ]
     },
     {

@@ -53,6 +53,12 @@ fn broad_phase_matches_the_naive_oracle() {
     let expected = NaiveBroadPhase.detect(&bodies);
     let actual = StaticBvhBroadPhase.detect(&bodies);
     assert_eq!(actual.pairs, expected.pairs);
+    let tree = StaticBvh::build(&bodies);
+    assert!(!tree.is_empty());
+    assert_eq!(tree.len(), bodies.len());
+    assert_eq!(tree.overlapping_pairs(), expected.pairs);
+    assert_eq!(tree.overlapping_pairs_result(), actual);
+    assert!(actual.stats.aabb_tests >= actual.pairs.len() as u64);
 }
 
 #[test]
@@ -398,4 +404,48 @@ fn rebuild_keeps_query_results_and_supports_further_updates() {
         tree.query_aabb(Aabb::from_center_half_extents([-50.0; 3], [2.0; 3])),
         vec![8]
     );
+}
+
+#[test]
+fn live_tree_statistics_follow_insertions_and_removals() {
+    let phase = DynamicAabbTreeBroadPhase::new(0.25);
+    assert_eq!(phase.fat_margin(), 0.25);
+    let mut tree = DynamicAabbTree::new(phase.fat_margin());
+    assert_eq!(tree.fat_margin(), 0.25);
+    assert!(tree.is_empty());
+    assert_eq!(tree.height(), 0);
+    tree.insert(body(0, [0.0; 3], 0.5));
+    tree.insert(body(1, [2.0; 3], 0.5));
+    assert!(!tree.is_empty());
+    assert_eq!((tree.node_count(), tree.height()), (3, 2));
+    tree.remove(1);
+    assert_eq!((tree.node_count(), tree.height()), (1, 1));
+    tree.remove(0);
+    assert!(tree.is_empty());
+    assert_eq!((tree.node_count(), tree.height()), (0, 0));
+}
+
+#[test]
+fn padded_segment_includes_both_parallel_faces_and_the_final_endpoint() {
+    let leaf = body(7, [0.0; 3], 0.5);
+    let mut dynamic = DynamicAabbTree::new(0.0);
+    dynamic.insert(leaf);
+    let wide = super::WideBvh::build(&[leaf]);
+    for x in [-0.75_f32, 0.75, -0.75_f32.next_up(), 0.75_f32.next_up()] {
+        let origin = [x, 1.75, 0.0];
+        let delta = [0.0, -1.0, 0.0];
+        let expected = (x.abs() <= 0.75).then_some((leaf.id, 1.0));
+        let mut hits = Vec::new();
+        dynamic.visit_segment(origin, delta, 1.0, 0.25, |b, t| {
+            hits.push((b.id, t));
+            1.0
+        });
+        assert_eq!(hits, expected.as_slice());
+        hits.clear();
+        wide.visit_segment(origin, delta, 1.0, 0.25, |b, t| {
+            hits.push((b.id, t));
+            1.0
+        });
+        assert_eq!(hits, expected.as_slice());
+    }
 }

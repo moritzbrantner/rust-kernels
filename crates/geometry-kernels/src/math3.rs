@@ -84,6 +84,26 @@ mod tests {
     };
 
     #[test]
+    fn triple_cross_matches_vector_triple_product_identity() {
+        let vectors = [
+            [0.0; 3],
+            [1.0, -2.0, 3.0],
+            [-4.0, 5.0, 1.0],
+            [3.0, 2.0, -1.0],
+        ];
+        for a in vectors {
+            for b in vectors {
+                for c in vectors {
+                    assert_eq!(
+                        triple_cross(a, b, c),
+                        sub(scale(b, dot(a, c)), scale(a, dot(b, c)))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn vector_arithmetic_is_component_wise() {
         let left = [1.0, -2.0, 3.0];
         let right = [4.0, 5.0, -6.0];

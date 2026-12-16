@@ -29,5 +29,9 @@ harness = false
 name = "ring_buffer"
 harness = false
 
+[[bench]]
+name = "collection_updates"
+harness = false
+
 [lints]
 workspace = true

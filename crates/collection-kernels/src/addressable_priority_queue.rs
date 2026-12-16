@@ -395,7 +395,8 @@ mod tests {
         assert_eq!(queue.remove(stale), Ok((3, "old")));
 
         let replacement = queue.insert(2, "new");
-        assert_ne!(stale, replacement);
+        assert_eq!(stale.slot, replacement.slot);
+        assert_eq!(replacement.generation, stale.generation + 1);
         assert_eq!(
             queue.update_priority(stale, 1),
             Err(InvalidPriorityQueueHandle)

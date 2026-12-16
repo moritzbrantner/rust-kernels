@@ -226,7 +226,7 @@ jobs:
   merge-ready:
     name: ${{ github.event_name == 'pull_request' && 'merge-ready' || 'validation-summary' }}
     if: ${{ always() }}
-    needs: ["docs-scope", "verification-matrix", "rust", "cargo-benchmarks", "performance-smoke", "validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]
+    needs: ["docs-scope", "verification-matrix", "rust", "cargo-benchmarks", "performance-smoke", "coverage-baseline", "validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -234,5 +234,5 @@ jobs:
       - uses: moritzbrantner/reusable-workflows/.github/actions/merge-ready@b0f25f241d76af2584dfc9e375084ff5c5cb97da
         with:
           needs: ${{ toJSON(needs) }}
-          required: '["docs-scope", "verification-matrix", "rust", "cargo-benchmarks", "performance-smoke", "validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]'
-          allow-skipped: ${{ needs.docs-scope.outputs.docs-only == 'true' && '["verification-matrix","rust","cargo-benchmarks","performance-smoke","validate-hardening","validate-mutation-baseline","validate-public-contract","validate-runtime-evidence"]' || github.event_name != 'pull_request' && '["validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]' || github.base_ref != 'main' && '["validate-runtime-evidence"]' || '[]' }}
+          required: '["docs-scope", "verification-matrix", "rust", "cargo-benchmarks", "performance-smoke", "coverage-baseline", "validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]'
+          allow-skipped: ${{ needs.docs-scope.outputs.docs-only == 'true' && '["verification-matrix","rust","cargo-benchmarks","performance-smoke","coverage-baseline","validate-hardening","validate-mutation-baseline","validate-public-contract","validate-runtime-evidence"]' || github.event_name != 'pull_request' && '["validate-hardening", "validate-mutation-baseline", "validate-public-contract", "validate-runtime-evidence"]' || github.base_ref != 'main' && '["validate-runtime-evidence"]' || '[]' }}

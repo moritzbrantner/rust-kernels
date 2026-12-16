@@ -274,3 +274,35 @@ fn polytope_overlap_and_large_coordinate_queries_remain_finite() {
         assert!((hit.fraction - 0.4375).abs() < 1e-8);
     }
 }
+
+#[test]
+fn box_on_shared_diagonal_includes_exact_margin_but_rejects_next_float() {
+    let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    for reverse in [false, true] {
+        let mesh = slab(0., reverse);
+        for height in [1.25_f64, 1.25_f64.next_up()] {
+            let mut triangles = Vec::new();
+            mesh.box_contacts_counted(
+                [0., height, 0.],
+                axes,
+                [1.; 3],
+                0.25,
+                &mut TriangleMeshWork3::default(),
+                |patch| {
+                    assert!(patch.len > 0);
+                    for point in &patch.points[..patch.len] {
+                        assert_eq!(point.separation, 0.25);
+                    }
+                    triangles.push(patch.triangle);
+                },
+            )
+            .unwrap();
+            if height == 1.25 {
+                triangles.sort_unstable();
+                assert_eq!(triangles, [0, 1]);
+            } else {
+                assert!(triangles.is_empty());
+            }
+        }
+    }
+}

@@ -85,6 +85,36 @@ mod tests {
     const UP: Vec3 = [0.0, 1.0, 0.0];
 
     #[test]
+    fn translated_and_reversed_capsules_match_discrete_first_entry() {
+        // Integer heights and four units of travel put every possible hit on a quarter step.
+        for floor in [-8.0, 0.0, 16.0] {
+            let plane = [0.0, floor, 0.0];
+            for height in -1..=6 {
+                let p = [2.0, floor + f64::from(height), 0.0];
+                let q = [3.0, p[1] + 2.0, 0.0];
+                let down = [0.0, -4.0, 0.0];
+                let entry = |radius: i32| {
+                    (0..=4)
+                        .find(|step| height - step <= radius)
+                        .map(|step| f64::from(step) / 4.0)
+                };
+                assert_eq!(segment_halfspace(p, add(p, down), plane, UP), entry(0));
+                for (a, b) in [(p, q), (q, p), (p, p)] {
+                    let contact = capsule_halfspace_contact(a, b, 1.0, plane, UP);
+                    assert_eq!(contact.separation, f64::from(height - 1));
+                    assert_eq!(contact.point, [2.0, floor, 0.0]);
+                    let hit = capsule_halfspace_sweep(a, b, 1.0, down, plane, UP);
+                    assert_eq!(hit.map(|(t, _)| t), entry(1));
+                    if let Some((_, at_hit)) = hit {
+                        assert_eq!(at_hit.point, contact.point);
+                        assert_eq!(at_hit.separation, contact.separation.min(0.0));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn contact_sweep_and_segment_on_a_floor() {
         let c = capsule_halfspace_contact([1.0, 1.3, 0.0], [1.0, 2.3, 0.0], 0.3, [0.0; 3], UP);
         assert!((c.separation - 1.0).abs() < 1e-12);
