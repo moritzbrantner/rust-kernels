@@ -62,5 +62,46 @@ fn astar_wide_chain(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, dijkstra_wide_chain, astar_wide_chain);
+/// Octile A* over a 128 x 128 grid with walls, as game navigation runs it.
+fn astar_grid(c: &mut Criterion) {
+    const SIZE: i32 = 128;
+    let free = |(x, z): (i32, i32)| {
+        (0..SIZE).contains(&x)
+            && (0..SIZE).contains(&z)
+            && (x % 16 != 8 || z % 32 == if x % 32 == 8 { 2 } else { 29 })
+    };
+    let goal = (SIZE - 1, SIZE - 1);
+    c.bench_function("shortest_path/astar_grid_128", |b| {
+        b.iter(|| {
+            let path = astar(
+                (0, 0),
+                |&cell| cell == goal,
+                |&(x, z)| {
+                    [
+                        (1, 0, 10),
+                        (-1, 0, 10),
+                        (0, 1, 10),
+                        (0, -1, 10),
+                        (1, 1, 14),
+                        (1, -1, 14),
+                        (-1, 1, 14),
+                        (-1, -1, 14),
+                    ]
+                    .into_iter()
+                    .map(move |(dx, dz, cost)| ((x + dx, z + dz), cost))
+                    .filter(|&(cell, _)| free(cell))
+                    .collect::<Vec<_>>()
+                },
+                |&(x, z)| {
+                    let (dx, dz) = ((goal.0 - x).unsigned_abs(), (goal.1 - z).unsigned_abs());
+                    u64::from(10 * dx.max(dz) + 4 * dx.min(dz))
+                },
+            )
+            .expect("the walls have gaps");
+            black_box((path.cost, path.nodes.len()));
+        });
+    });
+}
+
+criterion_group!(benches, dijkstra_wide_chain, astar_wide_chain, astar_grid);
 criterion_main!(benches);
