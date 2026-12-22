@@ -1,5 +1,11 @@
 use spatial_kernels::Aabb;
 
+/// Whether a segment does not move along an axis with this `delta`. That includes deltas so
+/// small that their inverse overflows: the slab test would multiply it by a zero distance.
+pub(crate) fn is_parallel(delta: f32) -> bool {
+    delta.recip().is_infinite()
+}
+
 /// A segment `origin + t * delta` prepared for repeated padded slab tests.
 pub(crate) struct Segment {
     origin: [f32; 3],
@@ -12,8 +18,8 @@ impl Segment {
     pub(crate) fn new(origin: [f32; 3], delta: [f32; 3], pad: f32) -> Self {
         Self {
             origin,
-            inverse: delta.map(|d| if d == 0.0 { 0.0 } else { 1.0 / d }),
-            parallel: delta.map(|d| d == 0.0),
+            inverse: delta.map(f32::recip),
+            parallel: delta.map(is_parallel),
             pad,
         }
     }

@@ -106,8 +106,24 @@ pub struct DynamicAabbTree {
 }
 
 const NO_LEAF: usize = usize::MAX;
-/// Traversal stack depth. The tree is height balanced, so 64 levels cover any `u32` ID space.
+/// Tree levels a traversal covers with its stack-allocated stack. Any ordinary scene fits, but
+/// rotations and [`DynamicAabbTree::rebuild`] do not bound the height: bodies spaced at
+/// geometrically growing distances make a deeper tree, whose traversal allocates.
 const STACK_DEPTH: usize = 64;
+
+/// `inline` when it holds a depth-first traversal of `height` levels, otherwise `heap`, grown
+/// to fit. Each popped branch pushes two children, so one entry per level is enough.
+fn traversal_stack<'a, T: Copy + Default>(
+    inline: &'a mut [T; STACK_DEPTH],
+    heap: &'a mut Vec<T>,
+    height: usize,
+) -> &'a mut [T] {
+    if height <= STACK_DEPTH {
+        return inline;
+    }
+    heap.resize(height, T::default());
+    heap
+}
 
 impl Default for DynamicAabbTree {
     fn default() -> Self {
@@ -339,7 +355,7 @@ impl DynamicAabbTree {
                 continue;
             }
             if self.nodes[index].is_leaf() {
-                leaves.push(index);
+                leaves.push(BuildLeaf::new(index, self.nodes[index].bounds));
             } else {
                 self.release(index);
             }
@@ -347,25 +363,21 @@ impl DynamicAabbTree {
         self.root = (!leaves.is_empty()).then(|| self.build_sah(&mut leaves, None));
     }
 
-    fn build_sah(&mut self, leaves: &mut [usize], parent: Option<usize>) -> usize {
+    fn build_sah(&mut self, leaves: &mut [BuildLeaf], parent: Option<usize>) -> usize {
         if let [leaf] = leaves {
-            let node = self.node_mut(*leaf);
+            let node = self.node_mut(leaf.node);
             node.parent = parent;
             node.height = 0;
-            return *leaf;
+            return leaf.node;
         }
         const BINS: usize = 16;
-        let centroid = |tree: &Self, leaf: usize, axis: usize| {
-            let b = tree.node_ref(leaf).bounds;
-            b.min[axis] + b.max[axis]
-        };
         let mut best: Option<(f64, usize, f32)> = None;
         for axis in 0..3 {
             let (lo, hi) =
                 leaves
                     .iter()
-                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &l| {
-                        let c = centroid(self, l, axis);
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), leaf| {
+                        let c = leaf.centroid[axis];
                         (lo.min(c), hi.max(c))
                     });
             if hi.partial_cmp(&lo) != Some(std::cmp::Ordering::Greater) {
@@ -375,24 +387,23 @@ impl DynamicAabbTree {
             let bin = |c: f32| (((c - lo) * scale) as usize).min(BINS - 1);
             let mut counts = [0_usize; BINS];
             let mut bounds: [Option<Aabb>; BINS] = [None; BINS];
-            for &l in leaves.iter() {
-                let b = bin(centroid(self, l, axis));
+            for leaf in leaves.iter() {
+                let b = bin(leaf.centroid[axis]);
                 counts[b] += 1;
-                let leaf_bounds = self.node_ref(l).bounds;
-                bounds[b] = Some(bounds[b].map_or(leaf_bounds, |x| x.union(leaf_bounds)));
+                bounds[b] = Some(bounds[b].map_or(leaf.bounds, |x| merged(&x, &leaf.bounds)));
             }
             let mut right_area = [0.0_f64; BINS];
             let mut acc: Option<Aabb> = None;
             for b in (1..BINS).rev() {
                 if let Some(x) = bounds[b] {
-                    acc = Some(acc.map_or(x, |a| a.union(x)));
+                    acc = Some(acc.map_or(x, |a| merged(&a, &x)));
                 }
                 right_area[b] = acc.map_or(0.0, Aabb::surface_area);
             }
             let (mut left, mut left_count, mut right_count) = (None::<Aabb>, 0, leaves.len());
             for b in 0..BINS - 1 {
                 if let Some(x) = bounds[b] {
-                    left = Some(left.map_or(x, |a| a.union(x)));
+                    left = Some(left.map_or(x, |a| merged(&a, &x)));
                 }
                 left_count += counts[b];
                 right_count -= counts[b];
@@ -410,7 +421,7 @@ impl DynamicAabbTree {
             Some((_, axis, split)) => {
                 let mut mid = 0;
                 for i in 0..leaves.len() {
-                    if centroid(self, leaves[i], axis) < split {
+                    if leaves[i].centroid[axis] < split {
                         leaves.swap(i, mid);
                         mid += 1;
                     }
@@ -429,10 +440,7 @@ impl DynamicAabbTree {
         let (l, r) = leaves.split_at_mut(mid);
         let left = self.build_sah(l, Some(index));
         let right = self.build_sah(r, Some(index));
-        let bounds = self
-            .node_ref(left)
-            .bounds
-            .union(self.node_ref(right).bounds);
+        let bounds = merged(&self.node_ref(left).bounds, &self.node_ref(right).bounds);
         let height = 1 + self.node_ref(left).height.max(self.node_ref(right).height);
         *self.node_mut(index) = DynamicNode::branch(bounds, parent, left, right, height);
         index
@@ -445,7 +453,9 @@ impl DynamicAabbTree {
             return 0;
         };
         let mut visited = 0;
-        let mut stack = [0_usize; STACK_DEPTH];
+        let mut inline = [0_usize; STACK_DEPTH];
+        let mut heap = Vec::new();
+        let stack = traversal_stack(&mut inline, &mut heap, self.height());
         stack[0] = root;
         let mut len = 1;
         while len > 0 {
@@ -488,7 +498,9 @@ impl DynamicAabbTree {
         let Some(t) = segment.entry(&self.node_ref(root).bounds, max_t) else {
             return 1;
         };
-        let mut stack = [(0_usize, 0.0_f32); STACK_DEPTH];
+        let mut inline = [(0_usize, 0.0_f32); STACK_DEPTH];
+        let mut heap = Vec::new();
+        let stack = traversal_stack(&mut inline, &mut heap, self.height());
         stack[0] = (root, t);
         let mut len = 1;
         while len > 0 {
@@ -651,29 +663,33 @@ impl DynamicAabbTree {
             return;
         };
 
-        let leaf_bounds = self.node(leaf).bounds;
-        while let NodeKind::Branch { left, right } = self.node(sibling).kind {
-            let current = self.node(sibling);
-            let combined = current.bounds.union(leaf_bounds);
-            let combined_area = combined.surface_area();
-            let inheritance = 2.0 * (combined_area - current.bounds.surface_area());
+        let leaf_bounds = self.node_ref(leaf).bounds;
+        // Surface area of the current node alone and united with the leaf, carried down so each
+        // level measures only its two children.
+        let mut area = self.node_ref(sibling).bounds.surface_area();
+        let mut combined_area = merged(&self.node_ref(sibling).bounds, &leaf_bounds).surface_area();
+        while let NodeKind::Branch { left, right } = self.node_ref(sibling).kind {
+            let inheritance = 2.0 * (combined_area - area);
             let parent_cost = 2.0 * combined_area;
-            let left_cost = descend_cost(self.node(left), leaf_bounds, inheritance);
-            let right_cost = descend_cost(self.node(right), leaf_bounds, inheritance);
+            let left_cost = DescendCost::new(self.node_ref(left), &leaf_bounds, inheritance);
+            let right_cost = DescendCost::new(self.node_ref(right), &leaf_bounds, inheritance);
 
-            if parent_cost < left_cost && parent_cost < right_cost {
+            if parent_cost < left_cost.total && parent_cost < right_cost.total {
                 break;
             }
-            sibling = match left_cost.total_cmp(&right_cost) {
-                std::cmp::Ordering::Less => left,
-                std::cmp::Ordering::Greater => right,
-                std::cmp::Ordering::Equal => left.min(right),
+            let descend_left = match left_cost.total.total_cmp(&right_cost.total) {
+                std::cmp::Ordering::Less => true,
+                std::cmp::Ordering::Greater => false,
+                std::cmp::Ordering::Equal => left < right,
             };
+            let next = if descend_left { left_cost } else { right_cost };
+            sibling = if descend_left { left } else { right };
+            (area, combined_area) = (next.area, next.combined_area);
         }
 
         let old_parent = self.node(sibling).parent;
         let new_parent = self.allocate(DynamicNode::branch(
-            leaf_bounds.union(self.node(sibling).bounds),
+            merged(&leaf_bounds, &self.node_ref(sibling).bounds),
             old_parent,
             sibling,
             leaf,
@@ -829,11 +845,12 @@ impl DynamicAabbTree {
         let NodeKind::Branch { left, right } = self.node(index).kind else {
             return;
         };
-        let left_node = self.node(left);
-        let right_node = self.node(right);
+        let (left_node, right_node) = (self.node_ref(left), self.node_ref(right));
+        let bounds = merged(&left_node.bounds, &right_node.bounds);
+        let height = 1 + left_node.height.max(right_node.height);
         let current = self.node_mut(index);
-        current.bounds = left_node.bounds.union(right_node.bounds);
-        current.height = 1 + left_node.height.max(right_node.height);
+        current.bounds = bounds;
+        current.height = height;
     }
 
     fn allocate(&mut self, node: DynamicNode) -> usize {
@@ -886,11 +903,55 @@ fn changed_node_indices(
     changed
 }
 
-fn descend_cost(node: DynamicNode, leaf_bounds: Aabb, inheritance: f64) -> f64 {
-    let combined = node.bounds.union(leaf_bounds).surface_area();
-    if node.is_leaf() {
-        combined + inheritance
-    } else {
-        combined - node.bounds.surface_area() + inheritance
+/// The union of two node bounds. Every leaf's bounds were validated when it entered the tree, so
+/// unlike [`Aabb::union`] this does not check the result again.
+fn merged(a: &Aabb, b: &Aabb) -> Aabb {
+    Aabb {
+        min: std::array::from_fn(|axis| a.min[axis].min(b.min[axis])),
+        max: std::array::from_fn(|axis| a.max[axis].max(b.max[axis])),
+    }
+}
+
+/// A leaf during [`DynamicAabbTree::rebuild`]: its node with the bounds and doubled centroid that
+/// every level reads, kept together so the passes scan memory in order.
+#[derive(Clone, Copy)]
+struct BuildLeaf {
+    node: usize,
+    bounds: Aabb,
+    centroid: [f32; 3],
+}
+
+impl BuildLeaf {
+    fn new(node: usize, bounds: Aabb) -> Self {
+        Self {
+            node,
+            bounds,
+            centroid: std::array::from_fn(|axis| bounds.min[axis] + bounds.max[axis]),
+        }
+    }
+}
+
+/// Surface-area cost of inserting a leaf somewhere below a node.
+struct DescendCost {
+    total: f64,
+    /// Surface area of the node's own bounds, and of those united with the leaf's.
+    area: f64,
+    combined_area: f64,
+}
+
+impl DescendCost {
+    fn new(node: &DynamicNode, leaf_bounds: &Aabb, inheritance: f64) -> Self {
+        let area = node.bounds.surface_area();
+        let combined_area = merged(&node.bounds, leaf_bounds).surface_area();
+        let growth = if node.is_leaf() {
+            combined_area
+        } else {
+            combined_area - area
+        };
+        Self {
+            total: growth + inheritance,
+            area,
+            combined_area,
+        }
     }
 }
