@@ -5,8 +5,16 @@ use std::{error::Error, fmt, mem::size_of};
 
 use crate::math3::{Vec3, add, cross, dot, length, normalized, scale, sub as vsub};
 use crate::ray_triangle::segment_triangle_f64;
-use crate::sweep_search::{CapsuleMotion, SweepSteps};
+use crate::segment_separation::closest_separated;
+use crate::sweep_search::{CapsuleMotion, InlineSteps};
 use crate::triangle_mesh::closest_segment_triangle;
+
+/// Triangles of one sweep kept without allocating. A character's short cast gathers about seven;
+/// a larger array costs every such cast more to clear than a rare longer cast's allocation.
+const INLINE_TRIANGLES: usize = 32;
+
+/// `2^-100`: the narrowest cell for which contacts take the [`closest_separated`] shortcut.
+const LEAST_CELL: f64 = f64::from_bits((1023 - 100) << 52);
 
 /// How each cell is split into two triangles.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -146,6 +154,9 @@ pub struct PreparedHeightfield3 {
     data: HeightfieldData3,
     normals: Vec<Vec3>,
     preparation: HeightfieldPreparation3,
+    /// For [`closest_separated`]: the largest coordinate magnitude, or infinite, which turns it
+    /// off, when a cell is narrower than [`LEAST_CELL`].
+    separation_scale: f64,
 }
 
 impl PreparedHeightfield3 {
@@ -193,10 +204,20 @@ impl PreparedHeightfield3 {
             .try_reserve_exact(triangle_count)
             .map_err(|_| Capacity)?;
         normals.resize(triangle_count, [0.0; 3]);
+        let narrow = [&data.columns, &data.rows]
+            .into_iter()
+            .any(|axis| axis.windows(2).any(|pair| pair[1] - pair[0] < LEAST_CELL));
+        let separation_scale = if narrow {
+            f64::INFINITY
+        } else {
+            let coordinates = data.columns.iter().chain(&data.rows).chain(&data.heights);
+            coordinates.map(|value| value.abs()).fold(0.0, f64::max)
+        };
         let mut prepared = Self {
             data,
             normals,
             preparation: HeightfieldPreparation3::default(),
+            separation_scale,
         };
         for cell in 0..cell_count {
             if !prepared.active(cell) {
@@ -421,11 +442,11 @@ impl PreparedHeightfield3 {
                 if !self.active(cell) {
                     continue;
                 }
-                for triangle in 0..2 {
-                    work.triangles_tested += 1;
-                    let id = cell * 2 + triangle;
-                    visit(id as u32, self.vertices(cell, triangle), self.normals[id]);
-                }
+                work.triangles_tested += 2;
+                let triangles = self.cell_triangles(cx, cz);
+                let normals = &self.normals[cell * 2..cell * 2 + 2];
+                visit((cell * 2) as u32, triangles[0], normals[0]);
+                visit((cell * 2 + 1) as u32, triangles[1], normals[1]);
             }
         }
     }
@@ -466,15 +487,17 @@ impl PreparedHeightfield3 {
         let reach = radius + margin.max(0.0);
         let min = [p[0].min(q[0]) - reach, p[2].min(q[2]) - reach];
         let max = [p[0].max(q[0]) + reach, p[2].max(q[2]) + reach];
-        let query_scale = p.into_iter().chain(q).map(f64::abs).fold(reach, f64::max);
+        let scale = p.into_iter().chain(q).map(f64::abs).fold(reach, f64::max);
+        let scale = scale.max(self.separation_scale);
         let mut best: Option<HeightfieldContact3> = None;
         let mut pruned = 0;
         self.visit_triangles_counted(min, max, work, |id, triangle, normal| {
-            if beyond_plane(p, q, reach, query_scale, triangle, normal) {
+            if beyond_plane(p, q, reach, scale, triangle, normal) {
                 pruned += 1;
                 return;
             }
-            let Some(contact) = segment_triangle_contact(p, q, radius, triangle, normal) else {
+            let Some(contact) = segment_triangle_contact(p, q, radius, triangle, normal, scale)
+            else {
                 return;
             };
             if contact.separation <= margin
@@ -596,28 +619,14 @@ impl PreparedHeightfield3 {
                 scale: scale_bound,
             },
             length: dot(displacement, displacement).sqrt(),
+            // The endpoints move by at most the displacement.
+            separation_scale: (2.0 * scale_bound).max(self.separation_scale),
         };
-        let mut triangles = [(0_u32, [[0.0; 3]; 3], [0.0; 3]); SweepSteps::INLINE];
-        let mut spill = Vec::new();
-        let mut steps = SweepSteps::new();
+        let mut steps = InlineSteps::<INLINE_TRIANGLES>::new();
         let across = [displacement[0], displacement[2]];
         self.visit_swept_triangles(min, max, across, work, |id, t, n| {
-            let count = steps.len();
-            if count < triangles.len() {
-                triangles[count] = (id, t, n);
-            } else {
-                if count == triangles.len() {
-                    spill.extend_from_slice(&triangles);
-                }
-                spill.push((id, t, n));
-            }
             steps.push(id, sweep.motion.plane_bound(t, n));
         });
-        let triangles = if steps.len() <= SweepSteps::INLINE {
-            &triangles[..steps.len()]
-        } else {
-            &spill[..]
-        };
         let mut best: Option<HeightfieldSweepHit3> = None;
         steps.search(
             max_iterations,
@@ -625,8 +634,9 @@ impl PreparedHeightfield3 {
             |best| best.map_or(1.0, |b| b.fraction),
             |step, best| {
                 work.triangles_tested += 1;
-                let (id, triangle, normal) = triangles[step.index];
-                Ok(sweep.step(id, triangle, normal, step.time, best))
+                let id = step.id as usize;
+                let (triangle, normal) = (self.vertices(id / 2, id % 2), self.normals[id]);
+                Ok(sweep.step(step.id, triangle, normal, step.time, best))
             },
             HeightfieldError3::NonFiniteComputation,
         )?;
@@ -773,30 +783,29 @@ impl PreparedHeightfield3 {
     }
 
     fn vertices(&self, cell: usize, triangle: usize) -> [Vec3; 3] {
-        let columns = self.data.columns.len();
-        let cx = cell % (columns - 1);
-        let cz = cell / (columns - 1);
-        let a = cz * columns + cx;
-        let b = a + 1;
-        let c = a + columns;
-        let d = c + 1;
-        let parity = match self.data.diagonal {
-            HeightfieldDiagonal3::Checkerboard => (cx + cz) % 2,
-            HeightfieldDiagonal3::Fixed => 1,
+        let cells_x = self.data.columns.len() - 1;
+        self.cell_triangles(cell % cells_x, cell / cells_x)[triangle]
+    }
+
+    /// Corners of both triangles of the cell in column `cx` and row `cz`.
+    #[inline]
+    fn cell_triangles(&self, cx: usize, cz: usize) -> [[Vec3; 3]; 2] {
+        let (columns, rows) = (&self.data.columns, &self.data.rows);
+        let (x0, x1, z0, z1) = (columns[cx], columns[cx + 1], rows[cz], rows[cz + 1]);
+        let at = cz * columns.len() + cx;
+        let near = &self.data.heights[at..at + 2];
+        let far = &self.data.heights[at + columns.len()..at + columns.len() + 2];
+        let (a, b) = ([x0, near[0], z0], [x1, near[1], z0]);
+        let (c, d) = ([x0, far[0], z1], [x1, far[1], z1]);
+        let even = match self.data.diagonal {
+            HeightfieldDiagonal3::Checkerboard => (cx + cz).is_multiple_of(2),
+            HeightfieldDiagonal3::Fixed => false,
         };
-        let indices = match (parity, triangle) {
-            (0, 0) => [a, c, d],
-            (0, _) => [a, d, b],
-            (_, 0) => [a, c, b],
-            (_, _) => [b, c, d],
-        };
-        indices.map(|index| {
-            [
-                self.data.columns[index % columns],
-                self.data.heights[index],
-                self.data.rows[index / columns],
-            ]
-        })
+        if even {
+            [[a, c, d], [a, d, b]]
+        } else {
+            [[a, c, b], [b, c, d]]
+        }
     }
 
     fn payload_bytes(&self) -> Option<usize> {
@@ -822,6 +831,8 @@ impl PreparedHeightfield3 {
 struct CapsuleSweep {
     motion: CapsuleMotion,
     length: f64,
+    /// See [`segment_triangle_contact`].
+    separation_scale: f64,
 }
 
 impl CapsuleSweep {
@@ -844,7 +855,14 @@ impl CapsuleSweep {
             ..
         } = self.motion;
         let offset = scale(displacement, time);
-        let c = segment_triangle_contact(add(p, offset), add(q, offset), radius, triangle, normal)?;
+        let c = segment_triangle_contact(
+            add(p, offset),
+            add(q, offset),
+            radius,
+            triangle,
+            normal,
+            self.separation_scale,
+        )?;
         let rate = dot(displacement, c.normal);
         if c.separation <= tolerance {
             if time == 0.0 && rate >= 0.0 {
@@ -989,31 +1007,53 @@ pub(crate) fn polytope_triangle_contact(
 /// unit length, not exact. The margin `1e-9 * (1 + scale)` covers the rounding of these dot
 /// products and of the exact test's witnesses and square root (each a few ulps of the
 /// coordinate scale) with a factor of over a thousand to spare.
-fn beyond_plane(
-    p: Vec3,
-    q: Vec3,
-    reach: f64,
-    query_scale: f64,
-    triangle: [Vec3; 3],
-    n: Vec3,
-) -> bool {
+fn beyond_plane(p: Vec3, q: Vec3, reach: f64, scale: f64, triangle: [Vec3; 3], n: Vec3) -> bool {
     let corners = triangle.map(|v| dot(v, n));
     let (low, high) = (
         corners[0].min(corners[1]).min(corners[2]),
         corners[0].max(corners[1]).max(corners[2]),
     );
     let (ep, eq) = (dot(p, n), dot(q, n));
-    let scale = triangle
-        .into_iter()
-        .flatten()
-        .map(f64::abs)
-        .fold(query_scale, f64::max);
     let bound = reach + 1e-9 * (1.0 + scale);
     // NaN compares false, leaving the exact test to decide.
     ep.min(eq) - high > bound || low - ep.max(eq) > bound
 }
 
+/// Closest points between the segment `p`–`q` and a triangle, as a capsule contact. `scale`
+/// bounds the magnitude of every coordinate, or is infinite when a cell is narrower than
+/// [`LEAST_CELL`].
+///
+/// [`closest_separated`] returns the closest points of the full solve when it certifies the
+/// segment and the triangle at least `2.9 eta >= 2^-144` apart. The crossing test, which comes
+/// first in the full solve, then reports a miss: it decides on the exact signs of its numerators
+/// unless products underflow, and here underflow (at most `2^-950` per numerator) cannot
+/// matter. A reported hit needs a determinant above `2^-49 |N| |d|`, where `|N| >= 2^-200` for
+/// cells no narrower than `2^-100` and the segment is a point (a miss) or `|d| >= 2^-300`, so it
+/// would put a point of the segment within `2^-300` of the triangle.
+#[inline]
 fn segment_triangle_contact(
+    p: Vec3,
+    q: Vec3,
+    radius: f64,
+    triangle: [Vec3; 3],
+    normal: Vec3,
+    scale: f64,
+) -> Option<HeightfieldContact3> {
+    if let Some((on_segment, on_triangle, square)) = closest_separated(p, q, triangle, scale) {
+        return Some(separated_contact(
+            on_segment,
+            on_triangle,
+            square.sqrt(),
+            radius,
+            normal,
+        ));
+    }
+    full_segment_triangle_contact(p, q, radius, triangle, normal)
+}
+
+/// [`segment_triangle_contact`] by the exact crossing test and all five closest-point solves.
+#[inline(never)]
+fn full_segment_triangle_contact(
     p: Vec3,
     q: Vec3,
     radius: f64,
@@ -1039,19 +1079,35 @@ fn segment_triangle_contact(
     if !d2.is_finite() {
         return None;
     }
-    let distance = d2.sqrt();
-    let toward = vsub(on_segment, on_triangle);
+    Some(separated_contact(
+        on_segment,
+        on_triangle,
+        d2.sqrt(),
+        radius,
+        normal,
+    ))
+}
+
+/// The contact of a capsule whose segment misses the triangle, from their closest points.
+#[inline]
+fn separated_contact(
+    on_segment: Vec3,
+    on_triangle: Vec3,
+    distance: f64,
+    radius: f64,
+    normal: Vec3,
+) -> HeightfieldContact3 {
     let normal = if distance > 1e-12 * (1.0 + length(on_segment)) {
-        scale(toward, 1.0 / distance)
+        scale(vsub(on_segment, on_triangle), 1.0 / distance)
     } else {
         normal
     };
-    Some(HeightfieldContact3 {
+    HeightfieldContact3 {
         triangle: 0,
         separation: distance - radius,
         normal,
         point: on_triangle,
-    })
+    }
 }
 
 fn locate(coordinates: &[f64], value: f64, work: &mut HeightfieldWork3) -> Option<usize> {

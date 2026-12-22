@@ -15,6 +15,7 @@ pub mod primitives;
 pub mod ray;
 pub mod ray_triangle;
 pub mod segment_hull;
+mod segment_separation;
 pub mod support;
 mod sweep_search;
 pub mod triangle_mesh;

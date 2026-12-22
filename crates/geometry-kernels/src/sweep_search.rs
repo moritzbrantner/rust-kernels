@@ -38,11 +38,10 @@ impl CapsuleMotion {
             corners[0].max(corners[1]).max(corners[2]),
         );
         let (ep, eq) = (dot(self.p, normal), dot(self.q, normal));
-        let scale = triangle
-            .into_iter()
-            .flatten()
-            .map(f64::abs)
-            .fold(self.scale, f64::max);
+        // A maximum per corner, then theirs: one chain of ten comparisons takes longer than the
+        // rest of the bound.
+        let [a, b, c] = triangle.map(|v| v[0].abs().max(v[1].abs()).max(v[2].abs()));
+        let scale = self.scale.max(a).max(b.max(c));
         let reach = self.radius + self.tolerance + 1e-9 * (1.0 + scale);
         let rate = dot(self.displacement, normal);
         // Gaps above and below the plane; NaN compares false and leaves the bound at 0.
@@ -76,8 +75,6 @@ pub(crate) struct SweepStep {
     pub(crate) time: f64,
     pub(crate) id: u32,
     iterations: u32,
-    /// The caller's index of the triangle, in gathering order.
-    pub(crate) index: usize,
 }
 
 impl SweepStep {
@@ -124,43 +121,41 @@ fn sift_down(heap: &mut [SweepStep], mut i: usize) {
     }
 }
 
-/// Candidate triangles of one sweep: inline up to [`SweepSteps::INLINE`], spilling to a `Vec`
-/// above that.
-pub(crate) struct SweepSteps {
-    inline: [SweepStep; Self::INLINE],
+pub(crate) type SweepSteps = InlineSteps<64>;
+
+/// Candidate triangles of one sweep: inline up to `INLINE`, spilling to a `Vec` above that.
+pub(crate) struct InlineSteps<const INLINE: usize> {
+    inline: [SweepStep; INLINE],
     len: usize,
     spill: Vec<SweepStep>,
 }
 
-impl SweepSteps {
-    pub(crate) const INLINE: usize = 64;
-
+impl<const INLINE: usize> InlineSteps<INLINE> {
     pub(crate) fn new() -> Self {
         Self {
-            inline: [SweepStep::default(); Self::INLINE],
+            inline: [SweepStep::default(); INLINE],
             len: 0,
             spill: Vec::new(),
         }
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.len
-    }
-
-    /// Adds triangle `id` with plane bound `plane` at the next gathering index.
+    /// Adds triangle `id` with plane bound `plane`, unless that bound is past the motion: the
+    /// search would end before it.
     pub(crate) fn push(&mut self, id: u32, plane: f64) {
+        if plane > 1.0 {
+            return;
+        }
         let step = SweepStep {
             bound: plane,
             plane,
             time: 0.0,
             id,
             iterations: 0,
-            index: self.len,
         };
-        if self.len < Self::INLINE {
+        if self.len < INLINE {
             self.inline[self.len] = step;
         } else {
-            if self.len == Self::INLINE {
+            if self.len == INLINE {
                 self.spill.extend_from_slice(&self.inline);
             }
             self.spill.push(step);
@@ -180,7 +175,7 @@ impl SweepSteps {
         mut step: impl FnMut(&SweepStep, &mut B) -> Result<Option<f64>, E>,
         exhausted: E,
     ) -> Result<(), E> {
-        let heap = if self.len <= Self::INLINE {
+        let heap = if self.len <= INLINE {
             &mut self.inline[..self.len]
         } else {
             &mut self.spill[..]
