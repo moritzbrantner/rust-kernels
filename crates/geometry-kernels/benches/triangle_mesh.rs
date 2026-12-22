@@ -155,3 +155,44 @@ fn cave_box_contacts(bencher: Bencher, pose: &str) {
         }
     });
 }
+
+/// A 64 x 64 terrain, for long rays and sphere sweeps diagonal to its axes.
+fn terrain() -> PreparedTriangleMesh3 {
+    let at = |i: u32, k: u32| i * 65 + k;
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for i in 0..65 {
+        for k in 0..65 {
+            let height = f64::from((i * 7 + k * 13) % 5) * 0.1;
+            vertices.push([f64::from(i), height, f64::from(k)]);
+            if i < 64 && k < 64 {
+                triangles.push([at(i, k), at(i, k + 1), at(i + 1, k + 1)]);
+                triangles.push([at(i, k), at(i + 1, k + 1), at(i + 1, k)]);
+            }
+        }
+    }
+    PreparedTriangleMesh3::try_new(TriangleMeshData3 {
+        vertices,
+        triangles,
+    })
+    .unwrap()
+}
+
+#[divan::bench]
+fn terrain_diagonal_ray(bencher: Bencher) {
+    let mesh = terrain();
+    bencher.bench_local(|| {
+        mesh.segment_hit(black_box([0.3, 0.6, 0.7]), [63.3, 0.0, 62.7])
+            .unwrap()
+    });
+}
+
+#[divan::bench]
+fn terrain_diagonal_sweep(bencher: Bencher) {
+    let mesh = terrain();
+    let p = [0.3, 0.6, 0.7];
+    bencher.bench_local(|| {
+        mesh.capsule_sweep(black_box(p), p, 0.1, [63.0, -0.6, 62.0], 64)
+            .unwrap()
+    });
+}
