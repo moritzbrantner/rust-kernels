@@ -534,3 +534,89 @@ fn ordered_capsule_sweep_iterates_less_on_rolling_terrain() {
         );
     }
 }
+
+/// The grid walk must find the hit a scan of every enabled triangle finds, also for segments
+/// on grid lines (where only one of the cells sharing the line may be enabled).
+#[test]
+fn segment_casts_match_a_scan_of_every_triangle_beside_holes() {
+    let mut rng = Rng(0x0ce1_15e6);
+    let mut hits = 0;
+    for _ in 0..2000 {
+        let mut data = terrain(&mut rng).data;
+        let cells = (data.columns.len() - 1) * (data.rows.len() - 1);
+        data.active_cells = Some((0..cells).map(|_| rng.below(4) != 0).collect());
+        let field = PreparedHeightfield3::try_new(data).expect("valid terrain");
+        let (columns, rows) = (&field.data.columns, &field.data.rows);
+        for _ in 0..40 {
+            let mut coordinate = |axis: &[f64]| {
+                let i = rng.below(axis.len() as u64 - 1) as usize;
+                match rng.below(3) {
+                    0 => axis[i + rng.below(2) as usize],
+                    1 => axis[0] + (axis[axis.len() - 1] - axis[0]) * rng.range(-0.2, 1.2),
+                    _ => rng.range(axis[i], axis[i + 1]),
+                }
+            };
+            let start = [coordinate(columns), 25.0, coordinate(rows)];
+            let mut end = [coordinate(columns), -25.0, coordinate(rows)];
+            let still = rng.below(4);
+            if still & 1 != 0 {
+                end[0] = start[0];
+            }
+            if still & 2 != 0 {
+                end[2] = start[2];
+            }
+            let expected = (0..field.triangle_count() as u32)
+                .filter_map(|id| {
+                    let (t, _) = segment_triangle_f64(start, end, field.triangle_vertices(id)?)?;
+                    Some(t)
+                })
+                .min_by(f64::total_cmp);
+            let actual = field.cast_segment(start, end);
+            // Triangles sharing the hit edge may round its fraction differently.
+            let agrees = match (actual, expected) {
+                (Some(hit), Some(fraction)) => (hit.fraction - fraction).abs() < 1e-12,
+                (None, None) => true,
+                _ => false,
+            };
+            assert!(
+                agrees,
+                "{start:?} {end:?} {actual:?} {expected:?} {:?}",
+                field.data
+            );
+            hits += u32::from(actual.is_some());
+        }
+    }
+    assert!(hits > 20_000, "{hits} hits");
+}
+
+/// A long diagonal sweep passes the cells near its path, not every cell in the box around it.
+#[test]
+fn diagonal_sweeps_visit_only_the_cells_near_their_path() {
+    let line: Vec<f64> = (0..65).map(f64::from).collect();
+    let field = PreparedHeightfield3::try_new(HeightfieldData3 {
+        columns: line.clone(),
+        rows: line,
+        heights: (0..65 * 65).map(|k| f64::from(k * 7 % 5) * 0.1).collect(),
+        active_cells: None,
+        diagonal: HeightfieldDiagonal3::Fixed,
+    })
+    .expect("valid terrain");
+    let p = [0.5, 1.0, 0.7];
+    let mut hits = 0;
+    for (x, z) in [(63.0, 62.0), (63.0, 5.0), (7.0, 60.0)] {
+        for (p, x, z) in [(p, x, z), (add(p, [x, 0.0, z]), -x, -z)] {
+            for fall in [-1.0, -0.65, 0.0] {
+                let (mut work, mut reference_work) =
+                    (HeightfieldWork3::default(), HeightfieldWork3::default());
+                let d = [x, fall, z];
+                let actual = field.capsule_sweep_counted(p, p, 0.2, d, 64, &mut work);
+                let expected =
+                    reference_capsule_sweep(&field, p, p, 0.2, d, 64, &mut reference_work);
+                assert_eq!(sweep_bits(actual), sweep_bits(expected), "{p:?} {d:?}");
+                hits += u32::from(matches!(actual, Ok(Some(_))));
+                assert!(work.cells_visited < 280, "{d:?} {work:?}");
+            }
+        }
+    }
+    assert!(hits > 6, "{hits} hits");
+}
