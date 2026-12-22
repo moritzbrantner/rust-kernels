@@ -58,6 +58,33 @@ fn retained_pair_query(bencher: Bencher, n: usize) {
     bencher.bench_local(|| black_box(tree.overlapping_pairs_result()));
 }
 
+/// Every body leaves its fat bounds, so each update removes and reinserts its leaf.
+#[divan::bench(args = [256, 2048])]
+fn reinserting_updates(bencher: Bencher, n: usize) {
+    let bodies = clustered_scene(n);
+    let moved: Vec<_> = clustered_scene(n)
+        .into_iter()
+        .rev()
+        .zip(&bodies)
+        .map(|(far, body)| Body::new(body.id, far.aabb))
+        .collect();
+    let mut tree = DynamicAabbTree::new(0.1);
+    for body in &bodies {
+        tree.insert(*body);
+    }
+    bencher.bench_local(|| {
+        for body in moved.iter().chain(&bodies) {
+            tree.update(black_box(*body));
+        }
+    });
+}
+
+#[divan::bench(args = [256, 2048])]
+fn rebuild(bencher: Bencher, n: usize) {
+    let mut tree = retained_tree(&clustered_scene(n));
+    bencher.bench_local(|| tree.rebuild());
+}
+
 fn snapshot(bencher: Bencher, n: usize, phase: impl BroadPhase) {
     let bodies = clustered_scene(n);
     assert_eq!(
