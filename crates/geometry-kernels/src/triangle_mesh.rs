@@ -13,6 +13,7 @@ use crate::{
     math3::{Vec3, add, cross, dot, is_finite, length, scale, sub},
     primitive3::{closest_point_triangle, closest_segment_points},
     ray_triangle::segment_triangle_f64,
+    segment_separation::closest_separated,
     sweep_search::{CapsuleMotion, SweepSteps},
 };
 use std::{error::Error, fmt, mem::size_of};
@@ -384,7 +385,14 @@ impl PreparedTriangleMesh3 {
             if let Some((_, point)) = segment_triangle_f64(p, q, triangle) {
                 (point, point)
             } else {
-                closest_segment_triangle(p, q, triangle)
+                let Bounds { min, max } = self.nodes[0].bounds;
+                let [a, b, c, d] = [p, q, min, max].map(|v| {
+                    let [x, y, z] = v.map(f64::abs);
+                    x.max(y).max(z)
+                });
+                closest_separated(p, q, triangle, a.max(b).max(c.max(d)))
+                    .map(|(on_segment, on_triangle, _)| (on_segment, on_triangle))
+                    .or_else(|| closest_segment_triangle(p, q, triangle))
                     .ok_or(TriangleMeshError3::NonFiniteComputation)?
             };
         let delta = sub(on_segment, on_triangle);

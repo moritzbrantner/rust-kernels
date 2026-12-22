@@ -38,6 +38,10 @@ errors. Finite data alone does not guarantee every difference/product fits f64.
 No numeric failure is converted into a miss. Sweep fractions are f64; consumers
 with narrower physical state own conservative narrowing and response policy.
 
+A capsule beside a triangle takes the nearer endpoint's closest point and solves only the
+edges that could still beat it; `segment_separation.rs` holds the error argument, and its
+fuzz requires the full solve's result bit for bit.
+
 `capsule_sweep` solves each triangle in the swept bounds by Newton steps from below
 and searches them best-first, sharing the search of the heightfield sweep
 (`sweep_search.rs`): every pending triangle carries a lower bound on its touch (its

@@ -20,7 +20,7 @@ fn reference_capsule_contact(
     let max = [p[0].max(q[0]) + reach, p[2].max(q[2]) + reach];
     let mut best: Option<HeightfieldContact3> = None;
     field.visit_triangles_counted(min, max, work, |id, triangle, normal| {
-        let Some(contact) = segment_triangle_contact(p, q, radius, triangle, normal) else {
+        let Some(contact) = full_segment_triangle_contact(p, q, radius, triangle, normal) else {
             return;
         };
         if contact.separation <= margin && best.is_none_or(|b| contact.separation < b.separation) {
@@ -100,9 +100,13 @@ fn reference_capsule_sweep(
             iterations += 1;
             work.triangles_tested += 1;
             let offset = scale(displacement, time);
-            let Some(c) =
-                segment_triangle_contact(add(p, offset), add(q, offset), radius, triangle, normal)
-            else {
+            let Some(c) = full_segment_triangle_contact(
+                add(p, offset),
+                add(q, offset),
+                radius,
+                triangle,
+                normal,
+            ) else {
                 break;
             };
             if c.separation <= tolerance {
@@ -619,4 +623,92 @@ fn diagonal_sweeps_visit_only_the_cells_near_their_path() {
         }
     }
     assert!(hits > 6, "{hits} hits");
+}
+
+/// Character-sized overlaps and short casts over adversarial terrain must return bit for bit
+/// what they return without the `closest_separated` shortcut (an infinite scale turns it off),
+/// failures included: placements on grid lines, cell diagonals and corners, beside holes, over
+/// flat, steep and huge heights, at small and large coordinates, and near-tangent motions.
+#[test]
+fn short_character_casts_are_bit_identical_without_the_separation_shortcut() {
+    let mut rng = Rng(0x5eed_0275);
+    let (mut contacts, mut hits, mut failures) = (0, 0, 0);
+    for _ in 0..1500 {
+        let cell = [0.01, 0.5, 1.0, 1.0, 4.0, 300.0][rng.below(6) as usize];
+        let far = [0.0, 0.0, 1e3, -3e4, 1e6, 1e8][rng.below(6) as usize];
+        let steep = [0.0, 0.1, 1.0, 1.0, 10.0, 1e4][rng.below(6) as usize] * cell;
+        let line: Vec<f64> = (0..6).map(|i| far + cell * f64::from(i)).collect();
+        let data = HeightfieldData3 {
+            columns: line.clone(),
+            rows: line.clone(),
+            heights: (0..36).map(|_| rng.range(-steep, steep)).collect(),
+            active_cells: (rng.below(2) == 0).then(|| (0..25).map(|_| rng.below(4) != 0).collect()),
+            diagonal: [
+                HeightfieldDiagonal3::Checkerboard,
+                HeightfieldDiagonal3::Fixed,
+            ][rng.below(2) as usize],
+        };
+        let field = PreparedHeightfield3::try_new(data.clone()).expect("valid terrain");
+        let mut plain = PreparedHeightfield3::try_new(data).expect("valid terrain");
+        plain.separation_scale = f64::INFINITY;
+        for _ in 0..40 {
+            let (cx, cz) = (rng.below(5) as usize, rng.below(5) as usize);
+            let u = [0.0, 1.0, 0.5, rng.unit(), rng.unit()][rng.below(5) as usize];
+            // Anywhere in the cell, on a grid line, or on either diagonal.
+            let v = [0.0, rng.unit(), rng.unit(), u, 1.0 - u][rng.below(5) as usize];
+            let (x, z) = (line[cx] + cell * u, line[cz] + cell * v);
+            let sample = field.sample(x, z).expect("finite").surface;
+            let ground = sample.map_or(0.0, |s| s.point[1]);
+            let normal = sample.map_or([0.0, 1.0, 0.0], |s| s.normal);
+            let radius = 0.35;
+            let gap = [0.0, -0.01, 0.0025, 0.5, rng.range(-0.5, 0.5)][rng.below(5) as usize];
+            // Resting above the point, or touching its face.
+            let p = if rng.below(2) == 0 {
+                [x, ground + radius + gap, z]
+            } else {
+                add([x, ground, z], scale(normal, radius + gap))
+            };
+            let axis = match rng.below(6) {
+                0 => [0.0; 3],
+                1 => scale(rng.direction(), 1.1),
+                _ => [0.0, 1.1, 0.0],
+            };
+            let q = add(p, axis);
+            let margin = [0.0, 0.05][rng.below(2) as usize];
+            let mut works = [HeightfieldWork3::default(); 4];
+            let actual = field.capsule_contact_counted(p, q, radius, margin, &mut works[0]);
+            let expected = plain.capsule_contact_counted(p, q, radius, margin, &mut works[1]);
+            let unpruned = reference_capsule_contact(
+                &field,
+                p,
+                q,
+                radius,
+                margin,
+                &mut HeightfieldWork3::default(),
+            );
+            let case = || format!("p {p:?} q {q:?} margin {margin} terrain {:?}", field.data);
+            assert_eq!(contact_bits(actual), contact_bits(expected), "{}", case());
+            assert_eq!(contact_bits(actual), contact_bits(unpruned), "{}", case());
+            contacts += u32::from(actual.is_some());
+            let d = match rng.below(4) {
+                0 => [0.0, -0.3, 0.0],
+                1 => [rng.range(-0.15, 0.15), -0.03, rng.range(-0.15, 0.15)],
+                _ => scale(displacement(&mut rng, Some(normal)), 0.1),
+            };
+            let steps = [64, 64, 3, 1][rng.below(4) as usize];
+            let actual = field.capsule_sweep_counted(p, q, radius, d, steps, &mut works[2]);
+            let expected = plain.capsule_sweep_counted(p, q, radius, d, steps, &mut works[3]);
+            assert_eq!(
+                sweep_bits(actual),
+                sweep_bits(expected),
+                "d {d:?} steps {steps} {}",
+                case()
+            );
+            assert_eq!(works[2], works[3], "{}", case());
+            hits += u32::from(matches!(actual, Ok(Some(_))));
+            failures += u32::from(actual.is_err());
+        }
+    }
+    println!("{contacts} contacts, {hits} hits, {failures} failures");
+    assert!(contacts > 20_000 && hits > 10_000 && failures > 100);
 }
