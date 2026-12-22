@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::hash_map::Entry;
 use std::collections::{BinaryHeap, HashMap};
 use std::hash::Hash;
 
@@ -8,14 +9,15 @@ pub struct Path<N> {
     pub nodes: Vec<N>,
 }
 
-struct QueueEntry<N> {
+struct QueueEntry {
     estimated_total: u64,
     cost: u64,
     sequence: u64,
-    node: N,
+    /// The node's index in `reached`.
+    index: usize,
 }
 
-impl<N> PartialEq for QueueEntry<N> {
+impl PartialEq for QueueEntry {
     fn eq(&self, other: &Self) -> bool {
         self.estimated_total == other.estimated_total
             && self.cost == other.cost
@@ -23,9 +25,9 @@ impl<N> PartialEq for QueueEntry<N> {
     }
 }
 
-impl<N> Eq for QueueEntry<N> {}
+impl Eq for QueueEntry {}
 
-impl<N> Ord for QueueEntry<N> {
+impl Ord for QueueEntry {
     fn cmp(&self, other: &Self) -> Ordering {
         other
             .estimated_total
@@ -35,10 +37,18 @@ impl<N> Ord for QueueEntry<N> {
     }
 }
 
-impl<N> PartialOrd for QueueEntry<N> {
+impl PartialOrd for QueueEntry {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
+}
+
+/// A node reached by the search, with the cheapest known way to it.
+struct Reached<N> {
+    node: N,
+    cost: u64,
+    /// Index of the node before it; `None` for the start.
+    previous: Option<usize>,
 }
 
 /// Finds a minimum-cost path over non-negative integer edge costs.
@@ -79,48 +89,70 @@ where
     Heuristic: FnMut(&N) -> u64,
 {
     let mut frontier = BinaryHeap::new();
-    let mut best_cost = HashMap::new();
-    let mut came_from = HashMap::new();
+    // Every node reached so far, and each one's index in `reached`. The frontier holds indices,
+    // so only a relaxed edge hashes a node, once.
+    let mut reached = Vec::new();
+    let mut indices = HashMap::new();
     let mut sequence = 0_u64;
 
     let start_estimate = heuristic(&start);
-    best_cost.insert(start.clone(), 0_u64);
+    indices.insert(start.clone(), 0_usize);
+    reached.push(Reached {
+        node: start,
+        cost: 0,
+        previous: None,
+    });
     frontier.push(QueueEntry {
         estimated_total: start_estimate,
         cost: 0,
         sequence,
-        node: start,
+        index: 0,
     });
 
     while let Some(entry) = frontier.pop() {
-        if best_cost.get(&entry.node).copied() != Some(entry.cost) {
+        let current = &reached[entry.index];
+        if current.cost != entry.cost {
             continue;
         }
 
-        if is_goal(&entry.node) {
-            return Some(reconstruct_path(&came_from, entry.node, entry.cost));
+        if is_goal(&current.node) {
+            return Some(reconstruct_path(&reached, entry.index));
         }
 
-        for (next, edge_cost) in neighbors(&entry.node) {
-            let Some(next_cost) = entry.cost.checked_add(edge_cost) else {
+        for (next, edge_cost) in neighbors(&current.node) {
+            let Some(cost) = entry.cost.checked_add(edge_cost) else {
                 continue;
             };
 
-            if best_cost
-                .get(&next)
-                .is_some_and(|known_cost| *known_cost <= next_cost)
-            {
-                continue;
-            }
-
-            came_from.insert(next.clone(), entry.node.clone());
-            best_cost.insert(next.clone(), next_cost);
+            let previous = Some(entry.index);
+            let index = match indices.entry(next) {
+                Entry::Occupied(known) => {
+                    let index = *known.get();
+                    let known = &mut reached[index];
+                    if known.cost <= cost {
+                        continue;
+                    }
+                    known.cost = cost;
+                    known.previous = previous;
+                    index
+                }
+                Entry::Vacant(unknown) => {
+                    let index = reached.len();
+                    reached.push(Reached {
+                        node: unknown.key().clone(),
+                        cost,
+                        previous,
+                    });
+                    unknown.insert(index);
+                    index
+                }
+            };
             sequence = sequence.wrapping_add(1);
             frontier.push(QueueEntry {
-                estimated_total: next_cost.saturating_add(heuristic(&next)),
-                cost: next_cost,
+                estimated_total: cost.saturating_add(heuristic(&reached[index].node)),
+                cost,
                 sequence,
-                node: next,
+                index,
             });
         }
     }
@@ -128,28 +160,27 @@ where
     None
 }
 
-fn reconstruct_path<N>(came_from: &HashMap<N, N>, goal: N, cost: u64) -> Path<N>
-where
-    N: Clone + Eq + Hash,
-{
+/// The path to `reached[goal]`, following each node's predecessor back to the start.
+fn reconstruct_path<N: Clone>(reached: &[Reached<N>], goal: usize) -> Path<N> {
     let mut nodes = Vec::new();
-    let mut current = goal;
-    while let Some(previous) = came_from.get(&current) {
-        let previous = previous.clone();
-        nodes.push(std::mem::replace(&mut current, previous));
+    let mut current = Some(goal);
+    while let Some(index) = current {
+        nodes.push(reached[index].node.clone());
+        current = reached[index].previous;
     }
-    nodes.push(current);
     nodes.reverse();
-    Path { cost, nodes }
+    Path {
+        cost: reached[goal].cost,
+        nodes,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
     use std::hash::{Hash, Hasher};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{Path, astar, dijkstra, reconstruct_path};
+    use super::{Path, astar, dijkstra};
 
     static CLONE_COUNT: AtomicUsize = AtomicUsize::new(0);
 
@@ -225,19 +256,19 @@ mod tests {
     }
 
     #[test]
-    fn path_reconstruction_clones_each_predecessor_once() {
+    fn a_search_clones_each_reached_node_once_and_each_path_node_once() {
         const NODE_COUNT: usize = 64;
 
-        let mut came_from = HashMap::new();
-        for id in 1..NODE_COUNT {
-            came_from.insert(CountedNode::new(id), CountedNode::new(id - 1));
-        }
-
         CLONE_COUNT.store(0, Ordering::Relaxed);
-        let path = reconstruct_path(&came_from, CountedNode::new(NODE_COUNT - 1), 17);
+        let path = dijkstra(
+            CountedNode::new(0),
+            |node| node.id == NODE_COUNT - 1,
+            |node| [(CountedNode::new(node.id + 1), 1)],
+        )
+        .expect("chain endpoint is reachable");
 
-        assert_eq!(CLONE_COUNT.load(Ordering::Relaxed), NODE_COUNT - 1);
-        assert_eq!(path.cost, 17);
+        assert_eq!(CLONE_COUNT.load(Ordering::Relaxed), 2 * NODE_COUNT);
+        assert_eq!(path.cost, NODE_COUNT as u64 - 1);
         assert_eq!(
             path.nodes.iter().map(|node| node.id).collect::<Vec<_>>(),
             (0..NODE_COUNT).collect::<Vec<_>>()
