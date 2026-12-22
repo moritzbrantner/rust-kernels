@@ -60,6 +60,34 @@ fn capsule_contact(bencher: Bencher, gap: f64) {
     });
 }
 
+/// A shape cast across the terrain, diagonal to its axes and just above the hills.
+#[divan::bench]
+fn diagonal_sweep(bencher: Bencher) {
+    let field = terrain();
+    let p = [-31.0, 1.8, -30.0];
+    bencher.bench_local(|| {
+        field
+            .capsule_sweep(black_box(p), p, 0.2, [60.0, 0.0, 61.0], 64)
+            .unwrap()
+    });
+}
+
+/// Ground rays, vertical and slanted.
+#[divan::bench]
+fn cast_segment(bencher: Bencher) {
+    let field = terrain();
+    bencher.bench_local(|| {
+        for i in 0..256 {
+            let (x, z) = (
+                f64::from(i % 16) * 3.1 - 24.0,
+                f64::from(i / 16) * 2.9 - 23.0,
+            );
+            let slant = f64::from(i % 3) * 4.0;
+            black_box(field.cast_segment(black_box([x, 5.0, z]), [x + slant, -5.0, z - slant]));
+        }
+    });
+}
+
 /// Walking (a step across the ground with a little gravity), and falling onto it.
 #[divan::bench(args = ["walk", "fall"])]
 fn capsule_sweep(bencher: Bencher, motion: &str) {
