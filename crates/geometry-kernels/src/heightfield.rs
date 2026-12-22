@@ -354,16 +354,67 @@ impl PreparedHeightfield3 {
         min: [f64; 2],
         max: [f64; 2],
         work: &mut HeightfieldWork3,
+        visit: impl FnMut(u32, [Vec3; 3], Vec3),
+    ) {
+        let Some(columns) = cell_span(&self.data.columns, min[0], max[0]) else {
+            return;
+        };
+        let Some(rows) = cell_span(&self.data.rows, min[1], max[1]) else {
+            return;
+        };
+        self.visit_rows(rows, |_| Some(columns), work, visit);
+    }
+
+    /// [`Self::visit_triangles_counted`] for the XZ box `min..max` translating by
+    /// `displacement`: only the cells near its path, not all in the box around the motion.
+    fn visit_swept_triangles(
+        &self,
+        min: [f64; 2],
+        max: [f64; 2],
+        displacement: [f64; 2],
+        work: &mut HeightfieldWork3,
+        visit: impl FnMut(u32, [Vec3; 3], Vec3),
+    ) {
+        let [dx, dz] = displacement;
+        let low = [min[0] + dx.min(0.0), min[1] + dz.min(0.0)];
+        let high = [max[0] + dx.max(0.0), max[1] + dz.max(0.0)];
+        // A box that moves no farther than its own size along an axis fills most of the box
+        // around its motion.
+        let diagonal = dx.abs() > max[0] - min[0] && dz.abs() > max[1] - min[1];
+        if !diagonal || !dx.is_finite() || !dz.is_finite() {
+            return self.visit_triangles_counted(low, high, work, visit);
+        }
+        let Some(rows) = cell_span(&self.data.rows, low[1], high[1]) else {
+            return;
+        };
+        let row_columns = |cz: usize| {
+            // The times the box overlaps the row, and the columns it passes in them.
+            let a = (self.data.rows[cz] - max[1]) / dz;
+            let b = (self.data.rows[cz + 1] - min[1]) / dz;
+            let (enter, exit) = (a.min(b).clamp(0.0, 1.0), a.max(b).clamp(0.0, 1.0));
+            let (from, to) = (dx * enter, dx * exit);
+            cell_span(
+                &self.data.columns,
+                min[0] + from.min(to),
+                max[0] + from.max(to),
+            )
+        };
+        self.visit_rows(rows, row_columns, work, visit);
+    }
+
+    /// Visits the enabled triangles of the cells `columns(cz)` of each row in `rows`.
+    fn visit_rows(
+        &self,
+        rows: (usize, usize),
+        columns: impl Fn(usize) -> Option<(usize, usize)>,
+        work: &mut HeightfieldWork3,
         mut visit: impl FnMut(u32, [Vec3; 3], Vec3),
     ) {
-        let Some((x0, x1)) = cell_span(&self.data.columns, min[0], max[0]) else {
-            return;
-        };
-        let Some((z0, z1)) = cell_span(&self.data.rows, min[1], max[1]) else {
-            return;
-        };
         let cells_x = self.data.columns.len() - 1;
-        for cz in z0..=z1 {
+        for cz in rows.0..=rows.1 {
+            let Some((x0, x1)) = columns(cz) else {
+                continue;
+            };
             for cx in x0..=x1 {
                 work.cells_visited += 1;
                 let cell = cz * cells_x + cx;
@@ -525,17 +576,10 @@ impl PreparedHeightfield3 {
             .fold(radius, f64::max);
         // Contact tolerance: rounding of the distance computation at this scale.
         let tolerance = 1e-12 * (1.0 + scale_bound);
-        let end_p = add(p, displacement);
-        let end_q = add(q, displacement);
-        let reach = radius + tolerance;
-        let min = [
-            p[0].min(q[0]).min(end_p[0]).min(end_q[0]) - reach,
-            p[2].min(q[2]).min(end_p[2]).min(end_q[2]) - reach,
-        ];
-        let max = [
-            p[0].max(q[0]).max(end_p[0]).max(end_q[0]) + reach,
-            p[2].max(q[2]).max(end_p[2]).max(end_q[2]) + reach,
-        ];
+        // Twice the tolerance: a touch found at a rounded position still lies in the footprint.
+        let reach = radius + 2.0 * tolerance;
+        let min = [p[0].min(q[0]) - reach, p[2].min(q[2]) - reach];
+        let max = [p[0].max(q[0]) + reach, p[2].max(q[2]) + reach];
         // Distance from the translating capsule to one convex triangle is convex in time, so
         // Newton steps from below converge to that triangle's first touch without passing it.
         // Each triangle is solved on its own; the earliest touch wins (ties: most head-on, then
@@ -556,7 +600,8 @@ impl PreparedHeightfield3 {
         let mut triangles = [(0_u32, [[0.0; 3]; 3], [0.0; 3]); SweepSteps::INLINE];
         let mut spill = Vec::new();
         let mut steps = SweepSteps::new();
-        self.visit_triangles_counted(min, max, work, |id, t, n| {
+        let across = [displacement[0], displacement[2]];
+        self.visit_swept_triangles(min, max, across, work, |id, t, n| {
             let count = steps.len();
             if count < triangles.len() {
                 triangles[count] = (id, t, n);
@@ -589,6 +634,8 @@ impl PreparedHeightfield3 {
     }
 
     /// First hit of the segment `start`–`end` by a grid walk over the cells it crosses.
+    /// Along an omitted cell's exact grid edge, an enabled neighbor supplies the surface, as in
+    /// [`Self::sample`].
     #[must_use]
     pub fn cast_segment(&self, start: Vec3, end: Vec3) -> Option<HeightfieldSegmentHit3> {
         self.cast_segment_counted(start, end, &mut HeightfieldWork3::default())
@@ -650,11 +697,20 @@ impl PreparedHeightfield3 {
                 f64::INFINITY
             }
         };
+        // A segment along a grid line also touches the cells on the line's other side, which
+        // matter where the visited cell is omitted: the step to them per axis, or 0.
+        let on_column = usize::from(delta[0] == 0.0 && cx > 0 && start[0] == columns[cx]);
+        let on_row = usize::from(delta[2] == 0.0 && cz > 0 && start[2] == rows[cz]);
         let mut best: Option<HeightfieldSegmentHit3> = None;
         loop {
             work.cells_visited += 1;
-            let cell = cz * cells_x + cx;
-            if self.active(cell) {
+            // Prefer the positive-side cell, then -X, -Z, -X/-Z, as `sample` does.
+            let beside = [(0, 0), (on_column, 0), (0, on_row), (on_column, on_row)];
+            let enabled = beside
+                .into_iter()
+                .map(|(dx, dz)| (cz - dz) * cells_x + cx - dx)
+                .find(|&cell| self.active(cell));
+            if let Some(cell) = enabled {
                 for triangle in 0..2 {
                     work.triangles_tested += 1;
                     let id = cell * 2 + triangle;
