@@ -540,3 +540,86 @@ fn best_first_mesh_sweep_iterates_less_in_a_cave() {
         );
     }
 }
+
+/// The moving-box traversal must keep every hit of a test against all triangles, for segments
+/// in general position, along axes, and ending or starting on vertices and edges.
+#[test]
+fn segment_hits_match_a_scan_of_every_triangle() {
+    let mut rng = Rng(0x5e63_e170);
+    let (mut hits, mut tested, mut scanned) = (0, 0, 0);
+    for _ in 0..1000 {
+        let mesh = mesh(&mut rng);
+        let (low, high) = mesh.bounds();
+        for _ in 0..40 {
+            let point = |rng: &mut Rng| -> Vec3 {
+                if rng.below(2) == 0 {
+                    return std::array::from_fn(|i| rng.range(low[i] - 1.0, high[i] + 1.0));
+                }
+                let [a, b, _] = mesh.triangle(rng.below(mesh.normals.len() as u64) as u32);
+                add(a, scale(sub(b, a), [0.0, 0.5, 1.0][rng.below(3) as usize]))
+            };
+            let start = point(&mut rng);
+            let mut end = point(&mut rng);
+            for axis in 0..3 {
+                match rng.below(8) {
+                    0 => end[axis] = start[axis],
+                    1 => end[axis] = start[axis].next_up(),
+                    _ => {}
+                }
+            }
+            let mut work = TriangleMeshWork3::default();
+            let actual = mesh
+                .segment_hit_counted(start, end, &mut work)
+                .expect("finite segment");
+            let expected = (0..mesh.normals.len() as u32)
+                .filter_map(|id| {
+                    segment_triangle_f64(start, end, mesh.triangle(id)).map(|(t, p)| (t, id, p))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            assert_eq!(
+                actual.map(|h| (h.fraction, h.triangle, h.point)),
+                expected,
+                "{start:?} {end:?} {:?}",
+                mesh.data
+            );
+            hits += u32::from(actual.is_some());
+            tested += work.triangles_tested;
+            scanned += mesh.normals.len() as u64;
+        }
+    }
+    assert!(hits > 10_000, "{hits} hits");
+    assert!(tested < scanned / 4, "{tested} of {scanned} tested");
+}
+
+/// A diagonal ray or sweep across a 64 x 64 terrain passes about two triangles per cell it
+/// crosses, not every triangle in the box around its motion.
+#[test]
+fn diagonal_queries_visit_only_the_triangles_near_their_path() {
+    let at = |i: u32, k: u32| i * 65 + k;
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for i in 0..65 {
+        for k in 0..65 {
+            let height = f64::from((i * 7 + k * 13) % 5) * 0.1;
+            vertices.push([f64::from(i), height, f64::from(k)]);
+            if i < 64 && k < 64 {
+                triangles.push([at(i, k), at(i, k + 1), at(i + 1, k + 1)]);
+                triangles.push([at(i, k), at(i + 1, k + 1), at(i + 1, k)]);
+            }
+        }
+    }
+    let mesh = PreparedTriangleMesh3::try_new(TriangleMeshData3 {
+        vertices,
+        triangles,
+    })
+    .expect("valid terrain");
+    let (start, d) = ([0.3, 0.6, 0.7], [63.0, -0.6, 62.0]);
+    let mut ray = TriangleMeshWork3::default();
+    let hit = mesh.segment_hit_counted(start, add(start, d), &mut ray);
+    assert!(matches!(hit, Ok(Some(_))));
+    assert!(ray.triangles_tested < 600, "{ray:?}");
+    let mut sweep = TriangleMeshWork3::default();
+    let hit = mesh.capsule_sweep_counted(start, start, 0.1, d, 64, &mut sweep);
+    assert!(matches!(hit, Ok(Some(_))));
+    assert!(sweep.nodes_visited < 2000, "{sweep:?}");
+}

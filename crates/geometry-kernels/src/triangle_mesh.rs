@@ -114,8 +114,38 @@ impl Bounds {
             Err(TriangleMeshError3::NonFiniteComputation)
         }
     }
-    fn overlaps(self, other: Self) -> bool {
+    fn overlaps(&self, other: &Self) -> bool {
         (0..3).all(|i| self.min[i] <= other.max[i] && self.max[i] >= other.min[i])
+    }
+}
+
+/// A box translating by a displacement over the times `0..=1`.
+struct SweptBounds {
+    /// Bounds of the whole motion.
+    whole: Bounds,
+    start: Bounds,
+    /// Per axis; infinite where the box does not (measurably) move.
+    inverse: Vec3,
+}
+impl SweptBounds {
+    /// Whether the moving box touches `other` at some time. Conservative: each contact time
+    /// carries a few roundings, relative to times of at most 1 where they can matter.
+    fn overlaps(&self, other: &Bounds) -> bool {
+        if !self.whole.overlaps(other) {
+            return false;
+        }
+        let (mut enter, mut exit) = (0.0_f64, 1.0_f64);
+        for axis in 0..3 {
+            let inverse = self.inverse[axis];
+            if inverse.is_infinite() {
+                continue; // The whole motion's bounds decided this axis.
+            }
+            let a = (other.min[axis] - self.start.max[axis]) * inverse;
+            let b = (other.max[axis] - self.start.min[axis]) * inverse;
+            enter = enter.max(a.min(b));
+            exit = exit.min(a.max(b));
+        }
+        enter <= exit + 1e-14
     }
 }
 #[derive(Debug)]
@@ -247,6 +277,38 @@ impl PreparedTriangleMesh3 {
         &self,
         bounds: Bounds,
         work: &mut TriangleMeshWork3,
+        f: impl FnMut(u32, &mut TriangleMeshWork3) -> Result<(), TriangleMeshError3>,
+    ) -> Result<(), TriangleMeshError3> {
+        self.visit_where(|node| node.overlaps(&bounds), work, f)
+    }
+    /// [`Self::visit`] for the box `start` translating by `displacement` within `whole`.
+    fn visit_swept(
+        &self,
+        whole: Bounds,
+        start: Bounds,
+        displacement: Vec3,
+        work: &mut TriangleMeshWork3,
+        f: impl FnMut(u32, &mut TriangleMeshWork3) -> Result<(), TriangleMeshError3>,
+    ) -> Result<(), TriangleMeshError3> {
+        // A box that moves farther than its own size along one axis at most fills most of
+        // `whole`: the cheaper test is enough.
+        let moved = (0..3).filter(|&i| displacement[i].abs() > start.max[i] - start.min[i]);
+        if moved.count() < 2 {
+            return self.visit(whole, work, f);
+        }
+        let swept = SweptBounds {
+            whole,
+            start,
+            inverse: displacement.map(f64::recip),
+        };
+        self.visit_where(|node| swept.overlaps(node), work, f)
+    }
+    /// Visits the triangles of every leaf whose bounds, and whose ancestors' bounds, pass
+    /// `overlaps`.
+    fn visit_where(
+        &self,
+        overlaps: impl Fn(&Bounds) -> bool,
+        work: &mut TriangleMeshWork3,
         mut f: impl FnMut(u32, &mut TriangleMeshWork3) -> Result<(), TriangleMeshError3>,
     ) -> Result<(), TriangleMeshError3> {
         // Depth-first, left child first. Median splits keep the depth at most
@@ -257,7 +319,7 @@ impl PreparedTriangleMesh3 {
             len -= 1;
             let node = &self.nodes[stack[len]];
             work.nodes_visited += 1;
-            if !node.bounds.overlaps(bounds) {
+            if !overlaps(&node.bounds) {
                 continue;
             }
             match node.kind {
@@ -414,7 +476,9 @@ impl PreparedTriangleMesh3 {
             scale: magnitude,
         };
         let mut steps = SweepSteps::new();
-        self.visit(bounds, work, |id, _| {
+        // Twice the tolerance: a contact found at a rounded position still lies in the moving box.
+        let start = Bounds::points([p, q]).expanded(radius + 2.0 * tolerance)?;
+        self.visit_swept(bounds, start, displacement, work, |id, _| {
             steps.push(
                 id,
                 motion.plane_bound(self.triangle(id), self.normals[id as usize]),
@@ -510,31 +574,29 @@ impl PreparedTriangleMesh3 {
         }
         work.queries += 1;
         let mut best: Option<TriangleMeshSegmentHit3> = None;
-        self.visit(
-            Bounds::points([start, end]).expanded(0.0)?,
-            work,
-            |id, work| {
-                work.triangles_tested += 1;
-                if let Some((fraction, point)) = segment_triangle_f64(start, end, self.triangle(id))
-                    && best.is_none_or(|b| {
-                        fraction < b.fraction || (fraction == b.fraction && id < b.triangle)
-                    })
-                {
-                    let mut normal = self.normals[id as usize];
-                    work.normal_reuses += 1;
-                    if dot(delta, normal) > 0.0 {
-                        normal = scale(normal, -1.0);
-                    }
-                    best = Some(TriangleMeshSegmentHit3 {
-                        triangle: id,
-                        fraction,
-                        point,
-                        normal,
-                    });
+        let point = Bounds::points([start]);
+        let whole = Bounds::points([start, end]).expanded(0.0)?;
+        self.visit_swept(whole, point, delta, work, |id, work| {
+            work.triangles_tested += 1;
+            if let Some((fraction, point)) = segment_triangle_f64(start, end, self.triangle(id))
+                && best.is_none_or(|b| {
+                    fraction < b.fraction || (fraction == b.fraction && id < b.triangle)
+                })
+            {
+                let mut normal = self.normals[id as usize];
+                work.normal_reuses += 1;
+                if dot(delta, normal) > 0.0 {
+                    normal = scale(normal, -1.0);
                 }
-                Ok(())
-            },
-        )?;
+                best = Some(TriangleMeshSegmentHit3 {
+                    triangle: id,
+                    fraction,
+                    point,
+                    normal,
+                });
+            }
+            Ok(())
+        })?;
         Ok(best)
     }
     pub fn segment_hit(
