@@ -9,6 +9,8 @@
 
 use spatial_kernels::{Aabb, Body, ColliderId};
 
+use crate::segment::is_parallel;
+
 const LANES: usize = 4;
 /// Child slot with no child.
 const EMPTY: u32 = u32::MAX;
@@ -339,8 +341,8 @@ impl WideBvh {
         if self.nodes.is_empty() {
             return 0;
         }
-        let inverse = delta.map(|d| if d == 0.0 { 0.0 } else { 1.0 / d });
-        let parallel = delta.map(|d| d == 0.0);
+        let inverse = delta.map(f32::recip);
+        let parallel = delta.map(is_parallel);
         let mut max_t = max_t;
         let mut visited = 0;
         let mut stack = [(0_u32, 0.0_f32); STACK];

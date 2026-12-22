@@ -1,4 +1,4 @@
-use super::{DynamicAabbTree, DynamicAabbTreeBroadPhase, StaticBvh, StaticBvhBroadPhase};
+use super::{DynamicAabbTree, DynamicAabbTreeBroadPhase, StaticBvh, StaticBvhBroadPhase, WideBvh};
 use spatial_kernels::{Aabb, Body, BroadPhase, ColliderId, NaiveBroadPhase};
 
 fn body(id: ColliderId, center: [f32; 3], half: f32) -> Body {
@@ -447,5 +447,58 @@ fn padded_segment_includes_both_parallel_faces_and_the_final_endpoint() {
             1.0
         });
         assert_eq!(hits, expected.as_slice());
+    }
+}
+
+/// Bodies at geometrically growing distances: the incremental tree is not height balanced.
+fn deep_tree() -> DynamicAabbTree {
+    let mut tree = DynamicAabbTree::new(0.0);
+    let mut distance = 1e-30_f32;
+    for id in 0..160 {
+        tree.insert(body(id, [distance, 0.0, 0.0], distance * 0.01));
+        distance *= 2.0;
+    }
+    tree
+}
+
+#[test]
+fn queries_visit_every_body_of_a_tree_deeper_than_the_inline_stack() {
+    let mut tree = deep_tree();
+    for _ in 0..2 {
+        assert!(tree.height() > 50, "height {}", tree.height());
+        let mut overlaps = 0;
+        tree.visit_aabb(Aabb::new([0.0; 3], [f32::MAX; 3]), |_| overlaps += 1);
+        assert_eq!(overlaps, 160);
+        let mut entered = 0;
+        tree.visit_segment([1e20, 0.0, 0.0], [-1e20, 0.0, 0.0], 1.0, 0.0, |_, _| {
+            entered += 1;
+            1.0
+        });
+        assert_eq!(entered, 160);
+        tree.rebuild();
+    }
+}
+
+#[test]
+fn a_segment_with_a_vanishing_component_enters_a_box_it_starts_on_the_face_of() {
+    // 1 / 1e-39 overflows to infinity, and infinity times a zero distance is NaN.
+    let target = body(1, [0.5; 3], 0.5);
+    let wide = WideBvh::build(&[target]);
+    let mut tree = DynamicAabbTree::new(0.0);
+    tree.insert(target);
+    for vanishing in [1e-39_f32, -1e-39] {
+        for face in [0.0, 1.0] {
+            let (origin, delta) = ([-1.0, face, 0.5], [2.0, vanishing, 0.0]);
+            let (mut in_wide, mut in_tree) = (0, 0);
+            wide.visit_segment(origin, delta, 1.0, 0.0, |_, t| {
+                in_wide += 1;
+                t
+            });
+            tree.visit_segment(origin, delta, 1.0, 0.0, |_, t| {
+                in_tree += 1;
+                t
+            });
+            assert_eq!((in_wide, in_tree), (1, 1), "{vanishing} {face}");
+        }
     }
 }
