@@ -1,6 +1,6 @@
 # Repository agent guidance
 
-This file contains repository-specific guidance for coding agents working in `rust-kernels`. Shared policy belongs in managed conventions; keep this file focused on repository-owned boundaries and validation.
+This file contains repository-specific guidance for coding agents working in `rust-kernels`. Shared policy belongs in `coding-agent-conventions` (selected in `conventions.json`, no copy kept here); keep this file focused on repository-owned boundaries and validation.
 
 ## Repository boundaries
 
