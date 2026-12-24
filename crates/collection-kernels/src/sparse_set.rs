@@ -45,7 +45,7 @@ impl SparseSet {
     #[must_use]
     pub fn dense_index(&self, key: usize) -> Option<usize> {
         let index = self.sparse.get(key).copied()?;
-        if index == ABSENT || self.dense.get(index).copied() != Some(key) {
+        if index == ABSENT || self.dense.get(index).is_none_or(|&found| found != key) {
             None
         } else {
             Some(index)
@@ -159,7 +159,7 @@ impl<T> SparseMap<T> {
     #[must_use]
     pub fn dense_index(&self, key: usize) -> Option<usize> {
         let index = self.sparse.get(key).copied()?;
-        if index == ABSENT || self.dense_keys.get(index).copied() != Some(key) {
+        if index == ABSENT || self.dense_keys.get(index).is_none_or(|&found| found != key) {
             None
         } else {
             Some(index)
