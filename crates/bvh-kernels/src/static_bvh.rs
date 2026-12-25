@@ -190,13 +190,19 @@ fn build_node(nodes: &mut Vec<Node>, bodies: &mut [Body]) -> usize {
     }
 
     let axis = longest_axis(bounds);
-    bodies.sort_unstable_by(|left, right| {
+    // Unique IDs break centroid ties, so partitioning gives the same
+    // child sets as sorting without ordering either child twice.
+    let middle = bodies.len() / 2;
+    let rank = |left: &Body, right: &Body| {
         centroid(left.aabb, axis)
             .total_cmp(&centroid(right.aabb, axis))
             .then_with(|| left.id.cmp(&right.id))
-    });
+    };
+    // Already ordered strips and coincident centroids need no partition.
+    if !bodies.is_sorted_by(|a, b| rank(a, b).is_le()) {
+        bodies.select_nth_unstable_by(middle, rank);
+    }
 
-    let middle = bodies.len() / 2;
     let (left_bodies, right_bodies) = bodies.split_at_mut(middle);
     let left = build_node(nodes, left_bodies);
     let right = build_node(nodes, right_bodies);

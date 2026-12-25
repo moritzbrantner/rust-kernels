@@ -229,11 +229,17 @@ impl PreparedTriangleMesh3 {
                         (bounds.max[a] - bounds.min[a]).total_cmp(&(bounds.max[b] - bounds.min[b]))
                     })
                     .unwrap_or(0);
-                leaves.sort_unstable_by(|a, b| {
+                // Unique IDs break centroid ties, so partitioning gives the same
+                // child sets as sorting without ordering either child twice.
+                let len = leaves.len() / 2;
+                let rank = |a: &(u32, Bounds), b: &(u32, Bounds)| {
                     let mid = |p: &(u32, Bounds)| p.1.min[axis] * 0.5 + p.1.max[axis] * 0.5;
                     mid(a).total_cmp(&mid(b)).then(a.0.cmp(&b.0))
-                });
-                let len = leaves.len() / 2;
+                };
+                // Already ordered strips and coincident centroids need no partition.
+                if !leaves.is_sorted_by(|a, b| rank(a, b).is_le()) {
+                    leaves.select_nth_unstable_by(len, rank);
+                }
                 let (left, right) = leaves.split_at_mut(len);
                 let a = build(left, nodes);
                 let b = build(right, nodes);
