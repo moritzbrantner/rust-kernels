@@ -350,7 +350,7 @@ fn halfspace_sweep_matches_sampled_reference() {
                 continue;
             }
             // The inscribed reference touches no earlier than the ellipsoid.
-            let reference = (rate < 0.0).then(|| sampled / -rate);
+            let reference = (rate < 0.0).then_some(sampled / -rate);
             match hit {
                 Some(hit) => {
                     hits += 1;
