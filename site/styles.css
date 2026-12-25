@@ -719,19 +719,37 @@ summary:focus-visible {
   margin-top: 3rem;
 }
 
-.bench-controls {
+[hidden] {
+  display: none !important;
+}
+
+.bench-controls,
+.bench-inputs {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 1rem 1.5rem;
 }
 
-.bench-controls fieldset {
+.bench-inputs {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.bench-inputs:disabled {
+  opacity: 0.55;
+}
+
+.bench-suites {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0 1rem;
   margin: 0;
   border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
   border-radius: 0.5rem;
+  padding-block: 0;
 }
 
 .bench-controls label {
@@ -739,10 +757,69 @@ summary:focus-visible {
   gap: 0.25rem;
 }
 
-.bench-controls fieldset label {
+.bench-suites label {
   display: flex;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.35rem;
+}
+
+.bench-controls select,
+.bench-controls input[type="text"] {
+  min-height: 2.75rem;
+  border: 1px solid color-mix(in srgb, CanvasText 35%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  background: Canvas;
+  color: CanvasText;
+  font: inherit;
+}
+
+.bench-controls .button {
+  min-width: 5rem;
+  cursor: pointer;
+}
+
+.bench-controls .button:not(.primary) {
+  background: transparent;
+  color: inherit;
+}
+
+.bench-controls .button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.bench-status {
+  max-width: 62rem;
+  margin-top: 1.25rem;
+}
+
+.bench-progress {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 40rem;
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.bench-progress progress {
+  width: 100%;
+  height: 0.75rem;
+}
+
+.bench-summary {
+  max-width: 62rem;
+  font-size: 1.1rem;
+}
+
+#bench-details {
+  margin-top: 2rem;
+}
+
+#bench-details summary {
+  padding: 0.6rem 0;
+  cursor: pointer;
 }
 
 .bench-metadata {
@@ -773,10 +850,6 @@ summary:focus-visible {
   opacity: 0.72;
 }
 
-.bench-table-wrap {
-  overflow-x: auto;
-}
-
 .bench-table {
   width: 100%;
   border-collapse: collapse;
@@ -796,8 +869,89 @@ summary:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.bench-table th {
+  vertical-align: bottom;
+}
+
+.bench-table th,
+.bench-table .col-check {
+  white-space: normal;
+}
+
 .bench-table .warn {
   font-weight: 700;
+}
+
+/* Too narrow for eight columns: each measurement becomes a block with its own labels. */
+@media (max-width: 64rem) {
+  .bench-table,
+  .bench-table tbody {
+    display: block;
+  }
+
+  .bench-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bench-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem 0.75rem;
+    border-top: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+    padding: 0.7rem 0;
+  }
+
+  .bench-table td,
+  .bench-table td.num {
+    border: 0;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .bench-table td::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 0.75rem;
+    opacity: 0.68;
+  }
+
+  .bench-table td.col-time::before {
+    content: attr(data-label) " ns/item";
+  }
+
+  .bench-table .col-suite {
+    display: none;
+  }
+
+  .bench-table .col-scenario {
+    grid-column: 1 / -1;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .bench-table .col-scenario::before {
+    content: none;
+  }
+
+  .bench-table .col-size {
+    order: 1;
+  }
+
+  .bench-table .col-ratio {
+    order: 1;
+    font-weight: 700;
+  }
+
+  .bench-table .col-check {
+    grid-column: 1 / -1;
+    order: 2;
+  }
 }
 
 .bench-sanity {
