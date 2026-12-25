@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-wasm="loading">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,7 +8,20 @@
       content="Interactive browser examples for rust-kernels algorithms, with their runtime and space complexity explained next to live Rust/WebAssembly output."
     />
     <title>rust-kernels — interactive algorithm laboratory</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://moritzbrantner.github.io/rust-kernels/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="rust-kernels" />
+    <meta property="og:title" content="rust-kernels — interactive algorithm laboratory" />
+    <meta property="og:description" content="Change the inputs of five small algorithms and watch their Rust implementations run in your browser." />
+    <meta property="og:url" content="https://moritzbrantner.github.io/rust-kernels/" />
+    <meta property="og:image" content="https://moritzbrantner.github.io/rust-kernels/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="rust-kernels, algorithm laboratory: an 8 by 8 grid of cells joined by a Z-order curve." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="./styles.css" />
+    <noscript><style>#runtime-status, .playground { display: none; }</style></noscript>
   </head>
   <body>
     <main class="shell">
@@ -25,7 +38,8 @@
           <a class="button" href="https://github.com/moritzbrantner/rust-kernels">Source on GitHub</a>
           <a class="button" href="./benchmarks.html">Browser comparison vs pmndrs/math</a>
         </nav>
-        <p class="runtime-status" id="runtime-status" aria-live="polite">Loading WebAssembly module…</p>
+        <p class="runtime-status" id="runtime-status" aria-live="polite">Loading the WebAssembly module…</p>
+        <noscript><p class="runtime-status" data-state="error">The live labs need JavaScript, which is turned off. The descriptions below still work.</p></noscript>
       </header>
 
       <section class="complexity-guide" aria-labelledby="complexity-guide-title">
@@ -54,6 +68,13 @@
             Every result below crosses the same WebAssembly boundary into the repository crates. The
             page owns the visualization; the Rust crates remain authoritative for algorithm behavior.
           </p>
+          <nav class="actions lab-list" aria-label="Labs">
+            <a class="button" href="#fenwick-demo">Fenwick tree</a>
+            <a class="button" href="#union-find-demo">Union-find</a>
+            <a class="button" href="#quickselect-demo">Quickselect</a>
+            <a class="button" href="#morton-demo">Morton encoding</a>
+            <a class="button" href="#stats-demo">Running statistics</a>
+          </nav>
         </div>
 
         <article class="kernel" id="fenwick-demo" aria-labelledby="fenwick-title">
@@ -73,22 +94,29 @@
             </dl>
           </div>
           <div class="playground">
+            <p class="lab-note" data-lab-note>Loading the WebAssembly module…</p>
             <div>
-              <p class="label">Fixture values</p>
-              <div class="bars" id="fenwick-bars" aria-label="Fenwick tree input values"></div>
+              <p class="label">Stored values, with their index below</p>
+              <div class="bars" id="fenwick-bars" role="img" aria-label="Bar chart of the stored values"></div>
             </div>
             <fieldset class="controls" data-wasm-control disabled>
-              <legend>Choose a half-open range</legend>
-              <label for="fenwick-start">Start: <strong id="fenwick-start-label">0</strong></label>
+              <legend>Choose the range to add up; End itself is not included</legend>
+              <label for="fenwick-start">Start index: <strong id="fenwick-start-label">0</strong> <span class="range-hint" data-range-of="fenwick-start">0 to 8</span></label>
               <input id="fenwick-start" type="range" min="0" max="8" value="0" step="1" />
-              <label for="fenwick-end">End: <strong id="fenwick-end-label">4</strong></label>
+              <label for="fenwick-end">End index: <strong id="fenwick-end-label">4</strong> <span class="range-hint" data-range-of="fenwick-end">0 to 8</span></label>
               <input id="fenwick-end" type="range" min="0" max="8" value="4" step="1" />
+              <button class="reset" id="fenwick-reset" type="button">Reset</button>
             </fieldset>
-            <div class="result" aria-live="polite">
+            <div class="result" aria-live="polite" aria-atomic="true">
               <span>sum(<span id="fenwick-result-start">0</span>..<span id="fenwick-result-end">4</span>)</span>
               <strong id="fenwick-result">—</strong>
             </div>
+            <p class="lab-explanation" id="fenwick-explanation"></p>
           </div>
+          <p class="kernel-links">
+            <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/crates/collection-kernels/src/fenwick_tree.rs">Rust source: fenwick_tree.rs</a>
+            <a href="#labs">Back to the list of labs</a>
+          </p>
         </article>
 
         <article class="kernel" id="union-find-demo" aria-labelledby="union-find-title">
@@ -107,16 +135,26 @@
             </dl>
           </div>
           <div class="playground">
-            <div class="union-nodes" id="union-nodes" aria-label="Union-find nodes"></div>
+            <p class="lab-note" data-lab-note>Loading the WebAssembly module…</p>
+            <div>
+              <p class="label">Nodes that share a color are connected</p>
+              <div class="figure" id="union-graph" role="img" aria-label="Graph of the nodes and selected edges"></div>
+            </div>
             <fieldset class="controls" data-wasm-control disabled>
               <legend>Toggle edges to merge components</legend>
               <div class="edge-options" id="union-edges"></div>
+              <button class="reset" id="union-reset" type="button">Reset</button>
             </fieldset>
-            <div class="result compact-result" aria-live="polite">
+            <div class="result compact-result" aria-live="polite" aria-atomic="true">
               <span>Connected components</span>
               <strong id="union-result">—</strong>
             </div>
+            <p class="lab-explanation" id="union-explanation"></p>
           </div>
+          <p class="kernel-links">
+            <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/crates/collection-kernels/src/union_find.rs">Rust source: union_find.rs</a>
+            <a href="#labs">Back to the list of labs</a>
+          </p>
         </article>
 
         <article class="kernel" id="quickselect-demo" aria-labelledby="quickselect-title">
@@ -135,20 +173,31 @@
             </dl>
           </div>
           <div class="playground">
+            <p class="lab-note" data-lab-note>Loading the WebAssembly module…</p>
             <div>
-              <p class="label">Partition after selection</p>
-              <div class="value-strip" id="quickselect-values" aria-label="Quickselect partition"></div>
+              <p class="label">Input</p>
+              <div class="value-strip" id="quickselect-input" role="img" aria-label="Input values"></div>
+            </div>
+            <div>
+              <p class="label">After selecting the rank</p>
+              <div class="value-strip" id="quickselect-values" role="img" aria-label="Values after selection"></div>
             </div>
             <fieldset class="controls" data-wasm-control disabled>
-              <legend>Select a zero-based rank</legend>
-              <label for="quickselect-rank">nth: <strong id="quickselect-rank-label">5</strong></label>
+              <legend>Select a rank, counted from 0</legend>
+              <label for="quickselect-rank">Rank: <strong id="quickselect-rank-label">5</strong> <span class="range-hint" data-range-of="quickselect-rank">0 to 11</span></label>
               <input id="quickselect-rank" type="range" min="0" max="11" value="5" step="1" />
+              <button class="reset" id="quickselect-reset" type="button">Reset</button>
             </fieldset>
-            <div class="result" aria-live="polite">
+            <div class="result" aria-live="polite" aria-atomic="true">
               <span>Value at rank <span id="quickselect-result-rank">5</span></span>
               <strong id="quickselect-result">—</strong>
             </div>
+            <p class="lab-explanation" id="quickselect-explanation"></p>
           </div>
+          <p class="kernel-links">
+            <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/crates/search-kernels/src/selection.rs">Rust source: selection.rs</a>
+            <a href="#labs">Back to the list of labs</a>
+          </p>
         </article>
 
         <article class="kernel" id="morton-demo" aria-labelledby="morton-title">
@@ -166,26 +215,33 @@
             </dl>
           </div>
           <div class="playground">
+            <p class="lab-note" data-lab-note>Loading the WebAssembly module…</p>
             <div>
-              <p class="label">8 × 8 grid · tap a cell</p>
-              <div class="morton-grid" id="morton-grid" aria-label="Morton codes for an 8 by 8 grid"></div>
+              <p class="label" id="morton-grid-label">Pick a cell · x runs right, y runs down</p>
+              <div class="morton-grid" id="morton-grid" role="group" aria-labelledby="morton-grid-label"></div>
             </div>
             <fieldset class="controls two-column-controls" data-wasm-control disabled>
               <legend>Coordinates</legend>
               <div>
-                <label for="morton-x">x: <strong id="morton-x-label">3</strong></label>
+                <label for="morton-x">x: <strong id="morton-x-label">3</strong> <span class="range-hint" data-range-of="morton-x">0 to 7</span></label>
                 <input id="morton-x" type="range" min="0" max="7" value="3" step="1" />
               </div>
               <div>
-                <label for="morton-y">y: <strong id="morton-y-label">2</strong></label>
+                <label for="morton-y">y: <strong id="morton-y-label">2</strong> <span class="range-hint" data-range-of="morton-y">0 to 7</span></label>
                 <input id="morton-y" type="range" min="0" max="7" value="2" step="1" />
               </div>
+              <button class="reset" id="morton-reset" type="button">Reset</button>
             </fieldset>
-            <div class="result" aria-live="polite">
+            <div class="result" aria-live="polite" aria-atomic="true">
               <span>Morton key for (<span id="morton-result-x">3</span>, <span id="morton-result-y">2</span>)</span>
               <strong id="morton-result">—</strong>
             </div>
+            <p class="lab-explanation" id="morton-explanation"></p>
           </div>
+          <p class="kernel-links">
+            <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/crates/spatial-kernels/src/morton.rs">Rust source: morton.rs</a>
+            <a href="#labs">Back to the list of labs</a>
+          </p>
         </article>
 
         <article class="kernel" id="stats-demo" aria-labelledby="stats-title">
@@ -205,20 +261,28 @@
             </dl>
           </div>
           <div class="playground">
+            <p class="lab-note" data-lab-note>Loading the WebAssembly module…</p>
             <div>
-              <p class="label">Streaming prefix</p>
-              <div class="value-strip" id="stats-values" aria-label="Running statistics input values"></div>
+              <p class="label">Samples in arrival order</p>
+              <div class="value-strip" id="stats-values" role="img" aria-label="Samples in arrival order"></div>
             </div>
+            <div class="figure" id="stats-plot" role="img" aria-label="Dot plot of the samples"></div>
             <fieldset class="controls" data-wasm-control disabled>
               <legend>Choose how many samples have arrived</legend>
-              <label for="stats-count">Samples: <strong id="stats-count-label">4</strong></label>
+              <label for="stats-count">Samples: <strong id="stats-count-label">4</strong> <span class="range-hint" data-range-of="stats-count">1 to 8</span></label>
               <input id="stats-count" type="range" min="1" max="8" value="4" step="1" />
+              <button class="reset" id="stats-reset" type="button">Reset</button>
             </fieldset>
-            <div class="stat-results" aria-live="polite">
+            <div class="stat-results" aria-live="polite" aria-atomic="true">
               <div><span>Mean</span><strong id="stats-mean">—</strong></div>
               <div><span>Population variance</span><strong id="stats-variance">—</strong></div>
             </div>
+            <p class="lab-explanation" id="stats-explanation"></p>
           </div>
+          <p class="kernel-links">
+            <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/crates/statistics-kernels/src/running_stats.rs">Rust source: running_stats.rs</a>
+            <a href="#labs">Back to the list of labs</a>
+          </p>
         </article>
       </section>
 
@@ -230,6 +294,7 @@
             The same focused-crate model also covers geometry, graphs, similarity, broad-phase spatial
             search, caches, queues, bit sets, sparse storage, sorting, and more. The live examples are a
             browser-facing teaching layer over those reusable kernels, not a replacement API.
+            <a href="https://github.com/moritzbrantner/rust-kernels/tree/main/crates">Browse all crates on GitHub</a>.
           </p>
         </div>
         <div class="grid">
@@ -254,7 +319,10 @@
       </section>
     </main>
 
-    <noscript>This page needs JavaScript to load the Rust WebAssembly examples.</noscript>
-    <script type="module" src="./app.js"></script>
+    <script
+      type="module"
+      src="./app.js"
+      onerror="document.documentElement.dataset.wasm = 'error'; for (const note of document.querySelectorAll('#runtime-status, [data-lab-note]')) note.textContent = 'The live examples are not running: a script could not be downloaded. Reload the page to try again.'"
+    ></script>
   </body>
 </html>
