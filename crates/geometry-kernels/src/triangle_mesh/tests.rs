@@ -306,3 +306,23 @@ fn box_on_shared_diagonal_includes_exact_margin_but_rejects_next_float() {
         }
     }
 }
+
+#[test]
+fn median_splits_keep_input_order_for_coincident_triangles() {
+    for count in [65, 256] {
+        let mesh = PreparedTriangleMesh3::try_new(TriangleMeshData3 {
+            vertices: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
+            triangles: vec![[0, 1, 2]; count],
+        })
+        .unwrap();
+        let leaves: Vec<_> = mesh
+            .nodes
+            .iter()
+            .filter_map(|node| match node.kind {
+                NodeKind::Leaf(id) => Some(id),
+                NodeKind::Branch(..) => None,
+            })
+            .collect();
+        assert!(leaves.into_iter().eq(0..count as u32));
+    }
+}
