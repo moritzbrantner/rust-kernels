@@ -502,3 +502,16 @@ fn a_segment_with_a_vanishing_component_enters_a_box_it_starts_on_the_face_of() 
         }
     }
 }
+
+#[test]
+fn repeated_centroids_have_the_same_pairs_and_work_in_reverse_input_order() {
+    let mut bodies: Vec<_> = (0..129)
+        .map(|id| body(id, [(id % 9) as f32, 0.0, 0.0], 0.6))
+        .collect();
+    let expected = StaticBvh::build(&bodies).overlapping_pairs_with_tests();
+    bodies.reverse();
+    assert_eq!(
+        StaticBvh::build(&bodies).overlapping_pairs_with_tests(),
+        expected
+    );
+}
