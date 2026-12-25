@@ -8,7 +8,20 @@
       content="Browser comparison of rust-kernels (Rust → WebAssembly) and pmndrs/math (JavaScript) on equivalent named workloads."
     />
     <title>rust-kernels — browser comparison</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://moritzbrantner.github.io/rust-kernels/benchmarks.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="rust-kernels" />
+    <meta property="og:title" content="rust-kernels — browser comparison" />
+    <meta property="og:description" content="Time rust-kernels (Rust, WebAssembly) against pmndrs/math (JavaScript) on the same inputs in your own browser." />
+    <meta property="og:url" content="https://moritzbrantner.github.io/rust-kernels/benchmarks.html" />
+    <meta property="og:image" content="https://moritzbrantner.github.io/rust-kernels/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="rust-kernels, algorithm laboratory: an 8 by 8 grid of cells joined by a Z-order curve." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="./styles.css" />
+    <noscript><style>.bench-section { display: none; }</style></noscript>
   </head>
   <body>
     <main class="shell">
@@ -23,71 +36,95 @@
         </p>
         <nav class="actions" aria-label="Project links">
           <a class="button" href="./index.html">Algorithm laboratory</a>
+          <a class="button" href="https://github.com/moritzbrantner/rust-kernels">Source on GitHub</a>
           <a class="button" href="https://github.com/moritzbrantner/rust-kernels/blob/main/docs/browser-benchmarks.md">Method and recorded results</a>
         </nav>
-        <p class="runtime-status" id="bench-status" aria-live="polite">Loading…</p>
+        <noscript><p class="runtime-status" data-state="error">Running the comparison needs JavaScript, which is turned off. The recorded results linked above can be read without it.</p></noscript>
       </header>
 
       <section class="bench-section" aria-labelledby="bench-controls-title">
         <h2 id="bench-controls-title">Run</h2>
-        <form class="bench-controls" onsubmit="return false">
-          <fieldset>
-            <legend>Suites</legend>
-            <label><input type="checkbox" data-suite value="noise" checked /> noise</label>
-            <label><input type="checkbox" data-suite value="shapes" checked /> collision &amp; shapes</label>
+        <form class="bench-controls" id="bench-form">
+          <fieldset class="bench-inputs" id="bench-inputs">
+            <fieldset class="bench-suites">
+              <legend>Suites</legend>
+              <label><input type="checkbox" data-suite value="noise" checked /> noise</label>
+              <label><input type="checkbox" data-suite value="shapes" checked /> collision &amp; shapes</label>
+            </fieldset>
+            <label>
+              Profile
+              <select id="bench-profile">
+                <option value="quick">quick (about 45 s)</option>
+                <option value="full" selected>full (about 90 s)</option>
+              </select>
+            </label>
+            <label>
+              Only scenarios containing (optional)
+              <input id="bench-filter" type="text" list="bench-scenarios" placeholder="e.g. worley" autocapitalize="none" autocomplete="off" spellcheck="false" />
+            </label>
+            <datalist id="bench-scenarios"></datalist>
           </fieldset>
-          <label>
-            Profile
-            <select id="bench-profile">
-              <option value="quick">quick</option>
-              <option value="full" selected>full</option>
-            </select>
-          </label>
-          <label>
-            Scenario filter
-            <input id="bench-filter" type="text" placeholder="e.g. worley" />
-          </label>
-          <button class="button primary" id="bench-run" type="button" disabled>Run</button>
+          <button class="button primary" id="bench-run" type="submit" disabled>Run</button>
+          <button class="button" id="bench-stop" type="button" hidden>Stop</button>
         </form>
-        <dl class="bench-metadata" id="bench-metadata"></dl>
+        <p class="runtime-status bench-status" id="bench-status" aria-live="polite">Loading…</p>
+        <div class="bench-progress" id="bench-progress" hidden>
+          <progress id="bench-progress-bar" aria-label="Measurements done"></progress>
+          <span id="bench-progress-text"></span>
+        </div>
       </section>
 
       <section class="bench-section" aria-labelledby="bench-results-title">
         <h2 id="bench-results-title">Results</h2>
-        <p class="bench-note">
-          ns/item is the median per-batch time divided by the batch size. <strong>rust kernel</strong>
-          has inputs already in linear memory; <strong>rust e2e</strong> adds copying inputs in and
-          outputs out of linear memory. <strong>js/rust</strong> is pmndrs time over the rust kernel
-          time: above 1 means rust-kernels is faster. The check column is a sanity cross-check, not an
-          oracle.
+        <p class="bench-note" id="bench-empty">
+          No results yet. Press Run to measure in this browser, or read the
+          <a href="https://github.com/moritzbrantner/rust-kernels/blob/main/docs/browser-benchmarks.md#recorded-noise-results">recorded results</a>.
         </p>
-        <div class="bench-table-wrap">
-          <table class="bench-table">
-            <thead>
-              <tr>
-                <th scope="col">suite</th>
-                <th scope="col">scenario</th>
-                <th scope="col">size</th>
-                <th scope="col" class="num">rust kernel ns/item</th>
-                <th scope="col" class="num">rust e2e ns/item</th>
-                <th scope="col" class="num">pmndrs ns/item</th>
-                <th scope="col" class="num">js/rust</th>
-                <th scope="col">check</th>
+        <div id="bench-results" hidden>
+          <p class="bench-summary" id="bench-summary" aria-live="polite"></p>
+          <p class="bench-note" id="bench-caveat"></p>
+          <p class="bench-note">
+            Times are in nanoseconds per item (ns/item), and lower is faster: the median per-batch time
+            divided by the batch size. <strong>rust kernel</strong> has inputs already in linear memory;
+            <strong>rust e2e</strong> adds copying inputs in and outputs out of linear memory.
+            <strong>pmndrs/rust</strong> is pmndrs time over the rust kernel time: above 1 means
+            rust-kernels is faster. The check column is a sanity cross-check, not an oracle.
+          </p>
+          <table class="bench-table" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">suite</th>
+                <th role="columnheader" scope="col">scenario</th>
+                <th role="columnheader" scope="col">size</th>
+                <th role="columnheader" scope="col" class="num">rust kernel ns/item</th>
+                <th role="columnheader" scope="col" class="num">rust e2e ns/item</th>
+                <th role="columnheader" scope="col" class="num">pmndrs ns/item</th>
+                <th role="columnheader" scope="col" class="num">pmndrs/rust</th>
+                <th role="columnheader" scope="col">check</th>
               </tr>
             </thead>
-            <tbody id="bench-rows"></tbody>
+            <tbody id="bench-rows" role="rowgroup"></tbody>
           </table>
+          <div id="bench-details" hidden>
+            <h3>Shared invariants</h3>
+            <ul class="bench-sanity" id="bench-sanity"></ul>
+            <details>
+              <summary>Versions, startup times and browser of this run</summary>
+              <dl class="bench-metadata" id="bench-metadata"></dl>
+            </details>
+            <details>
+              <summary>Raw JSON</summary>
+              <pre id="bench-json" tabindex="0"></pre>
+            </details>
+          </div>
         </div>
-        <h3>Shared invariants</h3>
-        <ul class="bench-sanity" id="bench-sanity"></ul>
-        <details>
-          <summary>Raw JSON</summary>
-          <pre id="bench-json"></pre>
-        </details>
       </section>
     </main>
 
-    <noscript>This page needs JavaScript to run the benchmarks.</noscript>
-    <script type="module" src="./benchmarks.js"></script>
+    <script
+      type="module"
+      src="./benchmarks.js"
+      onerror="document.querySelector('#bench-status').textContent = 'The comparison cannot run: a script could not be downloaded. Reload the page to try again.'"
+    ></script>
   </body>
 </html>
