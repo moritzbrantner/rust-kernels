@@ -1,6 +1,6 @@
 # Retained heightfield surface geometry
 
-`heightfield::PreparedHeightfield3` consumes explicit increasing X columns, Z rows, row-major f64 heights and an optional row-major active-cell mask. Coordinates can be nonuniform. It validates lengths, finite values, increasing spacing, representable differences and triangle identifiers. Enabled cells prepare their two unit +Y normals once. The data is immutable after construction.
+`heightfield::PreparedHeightfield3` consumes explicit increasing X columns, Z rows, row-major f64 heights and an optional row-major active-cell mask. Coordinates can be nonuniform. It validates lengths, finite values, increasing spacing, representable differences and triangle identifiers. Enabled cells prepare their two unit +Y normals once. The data is immutable after construction. `HeightfieldBuild3` prepares the same data some cells per call, for a caller that may not stop for the whole grid; every split gives the same heightfield.
 
 Each cell has A=(-X,-Z), B=(+X,-Z), C=(-X,+Z), D=(+X,+Z). Even `(cell_x + cell_z)` parity uses ACD/ADB; odd parity uses ACB/BCD. This matches Collision Lab's blue-noise mesh subdivision without importing generation, seeds, simulation or visualization into the kernel. Omitted cells remove both triangles; partial-cell holes and arbitrary winding are outside this contract.
 
