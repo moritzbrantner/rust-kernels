@@ -4,7 +4,9 @@
     reason = "integration tests are not production code; a panic is the intended failure report"
 )]
 
-use geometry_kernels::heightfield::{HeightfieldData3, HeightfieldError3, PreparedHeightfield3};
+use geometry_kernels::heightfield::{
+    HeightfieldBuild3, HeightfieldData3, HeightfieldError3, PreparedHeightfield3,
+};
 
 fn mesh(data: &HeightfieldData3) -> Vec<(u32, [[f64; 3]; 3])> {
     let nx = data.columns.len();
@@ -341,4 +343,48 @@ fn very_small_flat_cells_and_large_negative_coordinates_have_explicit_numerical_
         PreparedHeightfield3::try_new(invalid).unwrap_err(),
         HeightfieldError3::NonFiniteComputation
     );
+}
+
+#[test]
+fn preparing_in_parts_gives_the_same_heightfield_and_the_same_failure() {
+    let (columns, rows) = (7_usize, 5_usize);
+    let mut data = HeightfieldData3 {
+        columns: (0..columns).map(|x| x as f64 * 1.5).collect(),
+        rows: (0..rows).map(|z| z as f64 * 0.75).collect(),
+        heights: (0..columns * rows)
+            .map(|i| ((i * 37) % 11) as f64 * 0.3)
+            .collect(),
+        active_cells: Some(
+            (0..(columns - 1) * (rows - 1))
+                .map(|i| i % 5 != 3)
+                .collect(),
+        ),
+        diagonal: Default::default(),
+    };
+    let whole = format!("{:?}", PreparedHeightfield3::try_new(data.clone()).unwrap());
+    for cells in [1, 5, 23, 24, usize::MAX] {
+        let mut build = HeightfieldBuild3::try_new(data.clone()).unwrap();
+        let mut calls = 1;
+        while !build.advance(cells).unwrap() {
+            calls += 1;
+        }
+        assert_eq!(calls, 24_usize.div_ceil(cells));
+        assert_eq!(format!("{:?}", build.finish().unwrap()), whole);
+    }
+    let mut early = HeightfieldBuild3::try_new(data.clone()).unwrap();
+    assert!(!early.advance(10).unwrap());
+    assert_eq!(format!("{:?}", early.finish().unwrap()), whole);
+
+    // The last corner belongs to the last cell alone, whose slope is out of range: every call that reaches it fails.
+    data.heights[columns * rows - 1] = f64::MAX;
+    data.active_cells = None;
+    let mut build = HeightfieldBuild3::try_new(data).unwrap();
+    assert!(!build.advance(23).unwrap());
+    for _ in 0..2 {
+        assert_eq!(
+            build.advance(1),
+            Err(HeightfieldError3::NonFiniteComputation)
+        );
+    }
+    assert!(build.finish().is_err());
 }

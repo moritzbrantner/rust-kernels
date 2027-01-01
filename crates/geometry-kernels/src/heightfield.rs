@@ -159,7 +159,19 @@ pub struct PreparedHeightfield3 {
     separation_scale: f64,
 }
 
-impl PreparedHeightfield3 {
+/// A heightfield whose cells are prepared a part at a time, for a caller that may not stop for
+/// the whole grid (a browser page preparing a large terrain between two frames). Any split gives
+/// the [`PreparedHeightfield3`] that [`PreparedHeightfield3::try_new`] gives.
+#[derive(Debug)]
+pub struct HeightfieldBuild3 {
+    prepared: PreparedHeightfield3,
+    /// The first cell not prepared yet.
+    next: usize,
+    cells: usize,
+}
+
+impl HeightfieldBuild3 {
+    /// Validates `data`; no cell is prepared yet.
     pub fn try_new(data: HeightfieldData3) -> Result<Self, HeightfieldError3> {
         use HeightfieldError3::*;
         if data.columns.len() < 2 || data.rows.len() < 2 {
@@ -213,13 +225,26 @@ impl PreparedHeightfield3 {
             let coordinates = data.columns.iter().chain(&data.rows).chain(&data.heights);
             coordinates.map(|value| value.abs()).fold(0.0, f64::max)
         };
-        let mut prepared = Self {
-            data,
-            normals,
-            preparation: HeightfieldPreparation3::default(),
-            separation_scale,
-        };
-        for cell in 0..cell_count {
+        Ok(Self {
+            prepared: PreparedHeightfield3 {
+                data,
+                normals,
+                preparation: HeightfieldPreparation3::default(),
+                separation_scale,
+            },
+            next: 0,
+            cells: cell_count,
+        })
+    }
+
+    /// Prepares up to `cells` more cells, omitted ones included. Returns whether all are prepared.
+    /// After an error, so does every further call.
+    pub fn advance(&mut self, cells: usize) -> Result<bool, HeightfieldError3> {
+        use HeightfieldError3::NonFiniteComputation;
+        let prepared = &mut self.prepared;
+        let end = self.next.saturating_add(cells).min(self.cells);
+        for cell in self.next..end {
+            self.next = cell;
             if !prepared.active(cell) {
                 continue;
             }
@@ -262,8 +287,25 @@ impl PreparedHeightfield3 {
                 prepared.preparation.triangles_prepared += 1;
             }
         }
-        prepared.preparation.retained_bytes = prepared.payload_bytes().ok_or(Capacity)?;
+        self.next = end;
+        Ok(end == self.cells)
+    }
+
+    /// Prepares what is left and returns the heightfield.
+    pub fn finish(mut self) -> Result<PreparedHeightfield3, HeightfieldError3> {
+        self.advance(usize::MAX)?;
+        let mut prepared = self.prepared;
+        prepared.preparation.retained_bytes = prepared
+            .payload_bytes()
+            .ok_or(HeightfieldError3::Capacity)?;
         Ok(prepared)
+    }
+}
+
+impl PreparedHeightfield3 {
+    /// Prepares every cell now; [`HeightfieldBuild3`] does it in parts.
+    pub fn try_new(data: HeightfieldData3) -> Result<Self, HeightfieldError3> {
+        HeightfieldBuild3::try_new(data)?.finish()
     }
 
     #[must_use]
